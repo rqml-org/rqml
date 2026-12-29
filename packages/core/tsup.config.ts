@@ -4,6 +4,7 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     "validate/index": "src/validate/index.ts",
+    "check/verdict": "src/check/verdict.ts",
   },
   format: ["esm"],
   dts: true,

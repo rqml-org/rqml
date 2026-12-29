@@ -59,7 +59,7 @@ drift baseline are covered in the [Migration guide](/docs/migration).
 | Flag | Meaning |
 |------|---------|
 | `--json` | Emit machine-readable JSON (for `status`, `check`, `validate`, `link`, `show`, `impact`, `matrix`) — for control loops and editor hooks |
-| `--strictness <level>` | `relaxed` · `standard` (default) · `strict` · `certified` — how aggressively `check` gates |
+| `--strictness <level>` | `relaxed` · `standard` · `strict` · `certified` — how aggressively `check` gates. Without it, `check` runs at the level the project declares in `AGENTS.md`, or at `standard` when none is declared; `lint` defaults to `standard` |
 | `--base-dir <dir>` | Where spec discovery starts (and the `--workspace` root); code links resolve against the spec's own directory |
 | `--workspace`, `--all` | Run `validate` / `status` / `check` across every spec in the repository, with one aggregated exit code (non-zero if any unit fails) — see the [Monorepo guide](/docs/monorepo) |
 | `--ignore <names>` | Comma-separated directory names to skip during `--workspace` discovery |
@@ -146,9 +146,17 @@ Because it invokes no language model, the verdict is reproducible — which is w
 makes it safe to wire into a save hook, a pre-commit hook, or CI.
 
 ```bash
-rqml check --strictness strict
+rqml check         # at the level AGENTS.md declares, else standard
 echo $?            # 0 = pass
+rqml check --strictness strict   # at this level, whatever is declared
 ```
+
+The declared level is the `## Strictness:` heading that `rqml init` writes into
+`AGENTS.md`. `check` uses the nearest `AGENTS.md` that has one, looking in the
+spec's directory and then in each parent directory as far as the repository
+boundary. The verdict line names that file, and `--json` carries its path in
+`strictnessDeclaredIn`. Versions before 0.12.0 did not read the heading and ran at
+`standard`; see [Where the level comes from](../ci/index.md#where-the-level-comes-from).
 
 ### Drift baselines
 
@@ -243,5 +251,5 @@ rqml impact GOAL-CHECKOUT       # everything that traces to/from this goal, tran
 rqml link REQ-PAY-001 src/payments/capture.ts#capture
 rqml link --refresh E-IMPL-PAY-001   # bless an intentional change to linked code
 rqml skeleton stateMachine      # a valid lifecycle snippet to fill in
-rqml check --strictness strict  # CI gate
+rqml check                      # CI gate, at the project's declared level
 ```

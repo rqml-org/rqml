@@ -5,6 +5,7 @@ import {
   type MatrixFilter,
   type ProjectionFilter,
   SKELETON_KINDS,
+  STRICTNESS_LEVELS,
   type SkeletonKind,
   TRACE_TYPES,
   type TraceType,
@@ -17,17 +18,18 @@ import {
   computeCoverage,
   declaredIdIndex,
   decodeBaselineEntry,
-  detectDrift,
   discoverSpecs,
   extractArtifact,
   impactOf,
   implementsLinks,
+  isStrictnessLevel,
   loadBaseline,
   matrixToMarkdown,
   outlineToMarkdown,
   parse,
   projectOutline,
   resolveGoverningSpec,
+  resolveStrictness,
   resolveTrace,
   saveBaseline,
   setStatus,
@@ -106,7 +108,9 @@ export const TOOLS: ToolDef[] = [
         ...SPEC_INPUTS,
         strictness: {
           type: "string",
-          enum: ["relaxed", "standard", "strict", "certified"],
+          enum: [...STRICTNESS_LEVELS],
+          description:
+            "Level to check at. Omit it to use the level the project declares in the nearest AGENTS.md, or standard when none is declared.",
         },
       },
     },
@@ -363,8 +367,15 @@ function recordBaseline(xml: string, edgeId: string, baseDir: string): boolean {
  * Resolve the spec text and base directory from `xml`, `path`, or `file` input.
  * `file` (a file or directory) resolves the governing spec by nearest-wins
  * discovery (REQ-CORE-SPEC-DISCOVERY); `path` and `xml` take precedence.
+ *
+ * `specDir` is the directory the spec is in, which `baseDir` can override for
+ * code links. Inline text is in no directory, so its base directory stands in.
  */
-function resolveSpec(args: Record<string, unknown>): { xml: string; baseDir: string } {
+function resolveSpec(args: Record<string, unknown>): {
+  xml: string;
+  baseDir: string;
+  specDir: string;
+} {
   const path = str(args, "path");
   const inline = str(args, "xml");
   const explicitBase = str(args, "baseDir");
@@ -373,10 +384,12 @@ function resolveSpec(args: Record<string, unknown>): { xml: string; baseDir: str
     return {
       xml: readFileSync(resolved, "utf8"),
       baseDir: explicitBase ?? dirname(resolved),
+      specDir: dirname(resolved),
     };
   }
   if (inline !== undefined) {
-    return { xml: inline, baseDir: explicitBase ?? process.cwd() };
+    const baseDir = explicitBase ?? process.cwd();
+    return { xml: inline, baseDir, specDir: baseDir };
   }
   const from = str(args, "file");
   if (from !== undefined) {
@@ -385,6 +398,7 @@ function resolveSpec(args: Record<string, unknown>): { xml: string; baseDir: str
       return {
         xml: readFileSync(found.specPath, "utf8"),
         baseDir: explicitBase ?? found.dir,
+        specDir: found.dir,
       };
     }
     if (found.kind === "ambiguous") {
@@ -444,53 +458,26 @@ export async function callTool(
       };
     }
     case "rqml_check": {
-      const { xml, baseDir } = resolveSpec(args);
-      const { validate } = await import("@rqml/core/validate");
-      const validation = validate(xml);
-      const integrity = validation.valid ? checkIntegrity(xml) : [];
-      const parsed = parse(xml);
-      const baseline = loadBaseline(baseDir);
-      const coverage = parsed.ok ? computeCoverage(parsed.document) : undefined;
-      const drift = parsed.ok
-        ? detectDrift(parsed.document, {
-            baseDir,
-            ...(baseline !== undefined ? { baseline } : {}),
-          })
-        : undefined;
-      const strictness = str(args, "strictness") ?? "standard";
-      const coverageBlocks = strictness === "strict" || strictness === "certified";
-      const validationFailed = !validation.valid || integrity.length > 0;
-      // A file that changed around an unchanged fragment is not implementation
-      // drift, so it is advisory except at certified (REQ-CORE-DRIFT-SCOPE).
-      const driftFailed =
-        (drift?.drifted.length ?? 0) > 0 ||
-        (strictness === "certified" && (drift?.contextChanged.length ?? 0) > 0);
-      const coverageProblem =
-        (coverage?.uncoveredGoals.length ?? 0) +
-          (coverage?.unverifiedRequirements.length ?? 0) +
-          (coverage?.orphanRequirements.length ?? 0) +
-          (coverage?.unimplementedApprovedRequirements.length ?? 0) +
-          (coverage?.prematureImplementations.length ?? 0) >
-        0;
-      const coverageFailed = coverageBlocks && coverageProblem;
-      const verdict = validationFailed || driftFailed || coverageFailed ? "fail" : "pass";
+      const { xml, baseDir, specDir } = resolveSpec(args);
+      const given = args.strictness ?? undefined;
+      if (given !== undefined && !isStrictnessLevel(given)) {
+        throw new Error(
+          `unknown strictness "${String(given)}" (${STRICTNESS_LEVELS.join("|")})`,
+        );
+      }
+      const { level, declaredIn } = resolveStrictness(specDir, given);
+      // The verdict is @rqml/core's, as it is for `rqml check`
+      // (REQ-CORE-CHECK-VERDICT); nothing here looks at the level again.
+      const { check } = await import("@rqml/core/check");
+      const result = check({ xml, baseDir, strictness: level });
       return {
-        verdict,
-        strictness,
-        valid: !validationFailed,
-        drift: drift?.drifted ?? [],
-        contextChanged: drift?.contextChanged ?? [],
-        coverage: coverage
-          ? {
-              uncoveredGoals: coverage.uncoveredGoals,
-              unverifiedRequirements: coverage.unverifiedRequirements,
-              unimplementedRequirements: coverage.unimplementedRequirements,
-              unimplementedApprovedRequirements:
-                coverage.unimplementedApprovedRequirements,
-              prematureImplementations: coverage.prematureImplementations,
-              orphanRequirements: coverage.orphanRequirements,
-            }
-          : null,
+        verdict: result.verdict,
+        strictness: result.strictness,
+        ...(declaredIn !== undefined ? { strictnessDeclaredIn: declaredIn } : {}),
+        valid: !result.failed.validation,
+        drift: result.drift,
+        contextChanged: result.contextChanged,
+        coverage: result.coverage,
       };
     }
     case "rqml_trace": {

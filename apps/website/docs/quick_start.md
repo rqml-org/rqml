@@ -81,7 +81,7 @@ whose implementation moved), so the trace never needs hand-editing either.
 ```yaml
 # .github/workflows/ci.yml
 - name: RQML gate
-  run: npx @rqml/cli check --strictness standard
+  run: npx @rqml/cli check   # at the level AGENTS.md declares
 ```
 
 Exit codes are stable and documented: `0` pass · `1` validation failure ·

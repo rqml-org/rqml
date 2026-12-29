@@ -1,6 +1,11 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { resolveGoverningSpec } from "@rqml/core";
+import {
+  STRICTNESS_LEVELS,
+  type StrictnessLevel,
+  isStrictnessLevel,
+  resolveGoverningSpec,
+} from "@rqml/core";
 
 /**
  * The ADR directory that belongs to a spec: `.rqml/adr/` beside it, per the
@@ -26,11 +31,15 @@ export const EXIT = {
   USAGE: 64,
 } as const;
 
-export type Strictness = "relaxed" | "standard" | "strict" | "certified";
+export type Strictness = StrictnessLevel;
 
 export interface Args {
   positionals: string[];
   json: boolean;
+  /**
+   * The level given with `--strictness`, else `standard`. `check` tells the two
+   * apart by the flag, since it reads the declared level when none was given.
+   */
   strictness: Strictness;
   baseDir: string;
   /** Every raw `--flag` value, for command-specific options. */
@@ -38,8 +47,6 @@ export interface Args {
 }
 
 export class UsageError extends Error {}
-
-const STRICTNESS = new Set<Strictness>(["relaxed", "standard", "strict", "certified"]);
 
 /** Minimal flag parser: `--json`, `--strictness <level>`, `--base-dir <dir>`. */
 export function parseArgs(rest: string[]): Args {
@@ -64,10 +71,10 @@ export function parseArgs(rest: string[]): Args {
       positionals.push(a);
     }
   }
-  const strictness = String(flags.get("strictness") ?? "standard") as Strictness;
-  if (!STRICTNESS.has(strictness)) {
+  const strictness = String(flags.get("strictness") ?? "standard");
+  if (!isStrictnessLevel(strictness)) {
     throw new UsageError(
-      `unknown strictness "${strictness}" (relaxed|standard|strict|certified)`,
+      `unknown strictness "${strictness}" (${STRICTNESS_LEVELS.join("|")})`,
     );
   }
   return {

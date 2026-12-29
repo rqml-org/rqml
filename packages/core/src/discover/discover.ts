@@ -113,7 +113,7 @@ function specFilesIn(dir: string): string[] {
 }
 
 /** The nearest ancestor of `fromDir` (inclusive) holding a `.git`/`.hg` marker, else the filesystem root. */
-function vcsBoundary(fromDir: string): string {
+export function vcsBoundary(fromDir: string): string {
   let dir = fromDir;
   while (true) {
     if (existsSync(join(dir, ".git")) || existsSync(join(dir, ".hg"))) return dir;

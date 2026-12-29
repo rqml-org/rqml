@@ -1891,6 +1891,119 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CORE-CHECK-VERDICT" type="FR" title="One check function gives the verdict" status="approved" priority="must" appliesTo="core cli mcp">
+        <statement>
+          @rqml/core SHALL provide one check function that, given a strictness
+          level and either a project directory or a spec document's text with
+          the directory its code links resolve against, returns the gate's
+          verdict, the findings behind it, and which of document validation,
+          drift, and coverage failed. rqml check and the MCP check tool SHALL
+          take their verdict from this function and SHALL NOT decide it
+          themselves. Given a project directory with no spec, or with several
+          and none preferred, the function SHALL report that there is no
+          verdict, and it SHALL refuse a level that is not one of the four.
+        </statement>
+        <rationale>
+          The library has the parts of the verdict but not the verdict: the
+          check command assembles it, and the MCP server holds a second copy of
+          the same rules. The two agree only as long as someone keeps them in
+          step, and any other program that needs the verdict would add a third
+          copy. With one function, REQ-MCP-PARITY holds for check by
+          construction.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-CHECK-VERDICT-SAME">
+            <given>A project and one of the four strictness levels</given>
+            <when>The project is checked at that level by the check function, by rqml check, and by the MCP check tool</when>
+            <then>All three return the same verdict and the same drift and coverage findings.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-VERDICT-DIRECTORY">
+            <given>A project directory governed by one spec</given>
+            <when>The check function is given the directory, and then the text of that spec with the spec's directory</when>
+            <then>Both return the same verdict and findings.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-VERDICT-NONE">
+            <given>A directory with no spec, and a directory with several specs and no requirements.rqml</given>
+            <when>The check function is given each directory</when>
+            <then>Each result says that there is no verdict and why, and neither can be read as a pass.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-VERDICT-LEVEL">
+            <given>A level that is not relaxed, standard, strict, or certified</given>
+            <when>The check function is called with it</when>
+            <then>The call is refused and no verdict is returned.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CORE-CHECK-LEVELS" type="FR" title="What fails the check at each strictness level" status="approved" priority="must" appliesTo="core">
+        <statement>
+          At every strictness level the check function SHALL fail a document
+          that is invalid or breaks referential integrity, and SHALL fail on
+          drift: a linked artifact that is missing or has changed. At strict
+          and certified it SHALL also fail on a goal that no requirement
+          satisfies, a requirement with no verification, a requirement that
+          satisfies no goal or scenario, an approved requirement with no
+          implementation, and an implementation of a requirement that is not
+          approved. At certified it SHALL also fail on a linked file that
+          changed around an unchanged fragment. A finding that does not fail
+          the check at the chosen level SHALL still be returned to the caller.
+        </statement>
+        <rationale>
+          These are the rules rqml check already applies. They were written
+          only in code, twice, so nothing in this document said what a level
+          means for the verdict. REQ-ENFORCE-STRICTNESS says that the level
+          governs enforcement; this says how.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-CHECK-LEVELS-DRIFT">
+            <given>A valid project with one linked file that has changed</given>
+            <when>It is checked at each of the four levels</when>
+            <then>The check fails at all four.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-LEVELS-COVERAGE">
+            <given>A valid project without drift, with one approved requirement that has no implementation</given>
+            <when>It is checked at each of the four levels</when>
+            <then>The check passes at relaxed and standard and fails at strict and certified, and all four results list the requirement.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-LEVELS-CONTEXT">
+            <given>A project with full coverage and one linked file that changed around an unchanged fragment</given>
+            <when>It is checked at each of the four levels</when>
+            <then>The check fails at certified only, and all four results list the file.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CORE-DECLARED-STRICTNESS" type="FR" title="Reading the strictness level a project declares" status="approved" priority="must" appliesTo="core">
+        <statement>
+          @rqml/core SHALL provide a function that, given a directory, returns
+          the strictness level the project declares there and the file that
+          declares it. The declaration is the Strictness heading that rqml init
+          writes into AGENTS.md. The function SHALL look in the given directory
+          and then in each parent directory up to the repository boundary, and
+          SHALL use the first AGENTS.md that declares one of the four levels,
+          passing over any that does not. It SHALL say so when none does.
+        </statement>
+        <rationale>
+          The editor and agent plugins each read this line with code of their
+          own, and those copies already differ in what they accept. One reader
+          in the library gives every program the same answer.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-DECLARED-NEAREST">
+            <given>A repository whose top directory declares standard and whose subdirectory declares strict</given>
+            <when>The level is read for the subdirectory and for a directory inside it</when>
+            <then>Both answers are strict, naming the AGENTS.md in the subdirectory.</then>
+          </criterion>
+          <criterion id="CRIT-DECLARED-PASSED-OVER">
+            <given>A subdirectory whose AGENTS.md declares no level, in a repository whose top directory declares strict</given>
+            <when>The level is read for the subdirectory</when>
+            <then>The answer is strict, naming the AGENTS.md in the top directory.</then>
+          </criterion>
+          <criterion id="CRIT-DECLARED-BOUNDARY">
+            <given>A repository that declares no level, inside a parent directory whose AGENTS.md declares strict</given>
+            <when>The level is read for the repository's directory</when>
+            <then>The answer is that no level is declared.</then>
+          </criterion>
+        </acceptance>
+      </req>
       <req id="REQ-CORE-COMPACT-PARITY" type="DR" title="Compact-form parse/integrity parity" status="approved" priority="must" appliesTo="core">
         <statement>
           The engine SHALL parse the 2.2.0 compact edge form into the same
@@ -1985,6 +2098,53 @@
             <given>A project whose implementation has drifted from the spec</given>
             <when>rqml check is run</when>
             <then>It exits non-zero and reports the drift.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CHECK-DECLARED-LEVEL" type="FR" title="check runs at the level the project declares" status="approved" priority="must" appliesTo="cli mcp">
+        <statement>
+          When no strictness level is given, rqml check and the MCP check tool
+          SHALL run at the level declared for the directory the spec is in
+          (REQ-CORE-DECLARED-STRICTNESS), and at standard when none is
+          declared. A level that is given SHALL be used whatever the project
+          declares. In workspace mode each spec SHALL be checked at the level
+          declared for its own directory. The result SHALL name the level it
+          ran at and, when that level was declared, the file that declares it.
+        </statement>
+        <rationale>
+          A project declares its level in AGENTS.md, and the plugins run the
+          gate at that level, but a plain rqml check ran at standard whatever
+          the project declared. A project that declares strict therefore got one
+          verdict in the editor and a weaker one on the command line and in its
+          build, with nothing to show the difference. Naming the file tells a
+          reader why a check became stricter and where to change it.
+        </rationale>
+        <notes>
+          This changes what a published command does. For a project that
+          declares strict or certified, a plain rqml check can fail where it
+          passed before; passing --strictness standard keeps the earlier
+          verdict.
+        </notes>
+        <acceptance>
+          <criterion id="CRIT-CHECK-DECLARED">
+            <given>A project that declares strict, with a finding that fails the check only at strict and certified</given>
+            <when>rqml check is run without a level, in the spec's directory and in a subdirectory of it</when>
+            <then>Both runs fail, naming the level strict and the AGENTS.md that declares it.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-EXPLICIT-WINS">
+            <given>The same project</given>
+            <when>rqml check is run with --strictness standard</when>
+            <then>The check runs at standard and passes.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-UNDECLARED">
+            <given>A project that declares no level</given>
+            <when>rqml check is run without a level</when>
+            <then>The check runs at standard.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-DECLARED-WORKSPACE">
+            <given>A repository with two specs, one in a directory that declares strict and one in a directory that declares standard</given>
+            <when>rqml check --workspace is run without a level</when>
+            <then>Each spec is checked at the level its own directory declares.</then>
           </criterion>
         </acceptance>
       </req>
@@ -2614,7 +2774,7 @@
       </state>
       <state id="STIMPL-DRIFTED" name="Drifted">
         <description>The linked artifact is missing or has changed since the requirement was approved.</description>
-        <invariant>Blocks the check gate under strict and certified levels.</invariant>
+        <invariant>Blocks the check gate at every strictness level.</invariant>
       </state>
       <transition id="TRIMPL-LINK" from="STIMPL-UNLINKED" to="STIMPL-LINKED" event="link">
         <description>An implements edge is added with a resolvable external locator.</description>
@@ -3105,6 +3265,28 @@
     <edge id="E-IMPL-RELEASE-REPIN-CI" type="implements" from=".github/workflows/release.yml" fromKind="ci" fromTitle="Release runs the versioning script that re-pins" to="REQ-RELEASE-REPIN" status="draft" createdBy="rqml"/>
     <edge id="E-IMPL-RELEASE-REPIN-SCRIPT" type="implements" from="./package.json#version-packages" fromKind="config" fromTitle="version-packages bumps then re-pins" to="REQ-RELEASE-REPIN" status="draft" createdBy="rqml"/>
     <edge id="E-VER-RELEASE-REPIN" type="verifiedBy" from="REQ-RELEASE-REPIN" to="scripts/repin-release-baselines.test.mjs" toKind="test" toTitle="Sanctioned-diff classifier tests" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-CHECK-VERDICT-GOAL-REUSABLE-ENGINE" type="satisfies" from="REQ-CORE-CHECK-VERDICT" to="GOAL-REUSABLE-ENGINE" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-CHECK-LEVELS-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CORE-CHECK-LEVELS" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-DECLARED-STRICTNESS-GOAL-REUSABLE-ENGINE" type="satisfies" from="REQ-CORE-DECLARED-STRICTNESS" to="GOAL-REUSABLE-ENGINE" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CHECK-DECLARED-LEVEL-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CHECK-DECLARED-LEVEL" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-CHECK-LEVELS-ENFORCE-STRICTNESS" type="refines" from="REQ-CORE-CHECK-LEVELS" to="REQ-ENFORCE-STRICTNESS" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CHECK-DECLARED-LEVEL-CLI-CHECK-GATE" type="refines" from="REQ-CHECK-DECLARED-LEVEL" to="REQ-CLI-CHECK-GATE" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CHECK-DECLARED-LEVEL-CORE-DECLARED-STRICTNESS" type="dependsOn" from="REQ-CHECK-DECLARED-LEVEL" to="REQ-CORE-DECLARED-STRICTNESS" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-CHECK-GATE-CORE-CHECK-VERDICT" type="dependsOn" from="REQ-CLI-CHECK-GATE" to="REQ-CORE-CHECK-VERDICT" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-MCP-PARITY-CORE-CHECK-VERDICT" type="dependsOn" from="REQ-MCP-PARITY" to="REQ-CORE-CHECK-VERDICT" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-VERDICT" type="implements" from="packages/core/src/check/verdict.ts#check" fromKind="code" fromTitle="The one check function" to="REQ-CORE-CHECK-VERDICT" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-LEVELS" type="implements" from="packages/core/src/check/verdict.ts#FAILS_ON" fromKind="code" fromTitle="What fails at each level" to="REQ-CORE-CHECK-LEVELS" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-DECLARED-STRICTNESS" type="implements" from="packages/core/src/check/strictness.ts#declaredStrictness" fromKind="code" fromTitle="Reader of the declared level" to="REQ-CORE-DECLARED-STRICTNESS" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CHECK-DECLARED-LEVEL" type="implements" from="packages/cli/src/commands/check.ts" fromKind="code" fromTitle="rqml check at the declared level" to="REQ-CHECK-DECLARED-LEVEL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CHECK-DECLARED-LEVEL-MCP" type="implements" from="packages/mcp/src/tools.ts" fromKind="code" fromTitle="rqml_check at the declared level" to="REQ-CHECK-DECLARED-LEVEL" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-VERDICT" type="verifiedBy" from="REQ-CORE-CHECK-VERDICT" to="packages/core/test/verdict.test.ts" toKind="test" toTitle="Check function tests" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-VERDICT-PARITY" type="verifiedBy" from="REQ-CORE-CHECK-VERDICT" to="packages/mcp/test/check-parity.test.ts" toKind="test" toTitle="Library, CLI and MCP agree at every level" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-VERDICT-CLI" type="verifiedBy" from="REQ-CORE-CHECK-VERDICT" to="packages/cli/test/check-results.test.ts" toKind="test" toTitle="rqml check results unchanged at given levels" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-VERDICT-MCP" type="verifiedBy" from="REQ-CORE-CHECK-VERDICT" to="packages/mcp/test/check-results.test.ts" toKind="test" toTitle="rqml_check results unchanged at given levels" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-LEVELS" type="verifiedBy" from="REQ-CORE-CHECK-LEVELS" to="packages/core/test/verdict.test.ts" toKind="test" toTitle="Every sample project at every level" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-DECLARED-STRICTNESS" type="verifiedBy" from="REQ-CORE-DECLARED-STRICTNESS" to="packages/core/test/strictness.test.ts" toKind="test" toTitle="Declared level tests" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CHECK-DECLARED-LEVEL" type="verifiedBy" from="REQ-CHECK-DECLARED-LEVEL" to="packages/cli/test/declared-strictness.test.ts" toKind="test" toTitle="A plain rqml check runs at the declared level" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CHECK-DECLARED-LEVEL-MCP" type="verifiedBy" from="REQ-CHECK-DECLARED-LEVEL" to="packages/mcp/test/check-parity.test.ts" toKind="test" toTitle="rqml_check runs at the declared level" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->
