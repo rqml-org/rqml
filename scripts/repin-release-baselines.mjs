@@ -25,7 +25,11 @@ const DRY_RUN = process.argv.includes("--dry-run");
 const ROOT = resolve(new URL("..", import.meta.url).pathname);
 
 function git(args) {
-  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1024 * 1024 * 16 });
+  return execFileSync("git", args, {
+    cwd: ROOT,
+    encoding: "utf8",
+    maxBuffer: 1024 * 1024 * 16,
+  });
 }
 
 /**
@@ -48,7 +52,10 @@ export function classifyManifestDiff(diff) {
     // so the first one is often not the interesting one.
     const shown = offending.slice(0, 3).join(" | ");
     const more = offending.length > 3 ? ` (+${offending.length - 3} more)` : "";
-    return { sanctioned: false, reason: `changes beyond the version and @rqml/* pins: ${shown}${more}` };
+    return {
+      sanctioned: false,
+      reason: `changes beyond the version and @rqml/* pins: ${shown}${more}`,
+    };
   }
   return { sanctioned: true, reason: "version and @rqml/* pins only" };
 }
@@ -133,7 +140,8 @@ function main() {
   }
 
   const verb = DRY_RUN ? "would re-pin" : "re-pinned";
-  if (repinned.length === 0) console.log("• no baselines needed re-pinning for this bump.");
+  if (repinned.length === 0)
+    console.log("• no baselines needed re-pinning for this bump.");
   for (const entry of repinned) console.log(`✓ ${verb} ${entry}`);
   // Left-alone drift is reported, never silently swallowed: it is what the gate
   // will still fail on, and someone has to read it.
@@ -141,4 +149,5 @@ function main() {
 }
 
 // Importable for its classifier without running the release side effects.
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  main();

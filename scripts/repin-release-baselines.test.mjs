@@ -8,21 +8,30 @@
  * CRIT-REPIN-UNSANCTIONED is the criterion that keeps drift detection worth
  * having.
  */
-import test from "node:test";
+
 import assert from "node:assert/strict";
+import test from "node:test";
 
 import { classifyManifestDiff } from "./repin-release-baselines.mjs";
 
-const diff = (...lines) => ["--- a/package.json", "+++ b/package.json", "@@ -1,5 +1,5 @@", ...lines].join("\n");
+const diff = (...lines) =>
+  ["--- a/package.json", "+++ b/package.json", "@@ -1,5 +1,5 @@", ...lines].join("\n");
 
 test("a pure version bump is sanctioned", () => {
-  const verdict = classifyManifestDiff(diff('-  "version": "0.10.0",', '+  "version": "0.11.0",'));
+  const verdict = classifyManifestDiff(
+    diff('-  "version": "0.10.0",', '+  "version": "0.11.0",'),
+  );
   assert.equal(verdict.sanctioned, true);
 });
 
 test("internal @rqml/* dependency pins moving with the release are sanctioned", () => {
   const verdict = classifyManifestDiff(
-    diff('-  "version": "0.8.0",', '+  "version": "0.9.0",', '-  "@rqml/schema": "0.2.1",', '+  "@rqml/schema": "0.2.2",'),
+    diff(
+      '-  "version": "0.8.0",',
+      '+  "version": "0.9.0",',
+      '-  "@rqml/schema": "0.2.1",',
+      '+  "@rqml/schema": "0.2.2",',
+    ),
   );
   assert.equal(verdict.sanctioned, true);
 });
@@ -34,18 +43,36 @@ test("an unchanged manifest is trivially sanctioned", () => {
 // --- what it must refuse (CRIT-REPIN-UNSANCTIONED) ----------------------
 
 test("a new third-party runtime dependency is NOT sanctioned", () => {
-  const verdict = classifyManifestDiff(diff('-  "version": "0.10.0",', '+  "version": "0.11.0",', '+  "left-pad": "^1.3.0",'));
+  const verdict = classifyManifestDiff(
+    diff(
+      '-  "version": "0.10.0",',
+      '+  "version": "0.11.0",',
+      '+  "left-pad": "^1.3.0",',
+    ),
+  );
   assert.equal(verdict.sanctioned, false);
-  assert.match(verdict.reason, /left-pad/, "names what stopped it, so the log is actionable");
+  assert.match(
+    verdict.reason,
+    /left-pad/,
+    "names what stopped it, so the log is actionable",
+  );
 });
 
 test("a changed bin entry is NOT sanctioned — REQ-CLI-BINARY pins that fragment", () => {
-  const verdict = classifyManifestDiff(diff('-    "rqml": "./dist/index.js"', '+    "rqml": "./dist/cli.js"'));
+  const verdict = classifyManifestDiff(
+    diff('-    "rqml": "./dist/index.js"', '+    "rqml": "./dist/cli.js"'),
+  );
   assert.equal(verdict.sanctioned, false);
 });
 
 test("a removed dependency is NOT sanctioned, even alongside a real bump", () => {
-  const verdict = classifyManifestDiff(diff('-  "version": "1.0.0",', '+  "version": "1.0.1",', '-  "libxml2-wasm": "^0.7.1",'));
+  const verdict = classifyManifestDiff(
+    diff(
+      '-  "version": "1.0.0",',
+      '+  "version": "1.0.1",',
+      '-  "libxml2-wasm": "^0.7.1",',
+    ),
+  );
   assert.equal(verdict.sanctioned, false);
 });
 
