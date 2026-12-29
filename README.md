@@ -121,7 +121,7 @@ review is the `statement`.
 And in CI:
 
 ```yaml
-- run: npx @rqml/cli check --strictness standard
+- run: npx @rqml/cli check   # at the strictness level AGENTS.md declares
 ```
 
 Exit codes are stable: `0` pass · `1` validation failure · `2` blocking drift or

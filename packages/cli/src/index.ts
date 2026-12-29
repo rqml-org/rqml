@@ -51,7 +51,9 @@ Options:
   --section, --id        Scope overview (comma-separated section titles or element ids)
   --status, --type, --warning  Filter matrix rows; for approve, --status sets the target (default approved)
   --changed <paths>      Scope gate to changed paths (or pass paths as positionals)
-  --strictness <level>   relaxed | standard | strict | certified (default: standard)
+  --strictness <level>   relaxed | standard | strict | certified. Without it, check
+                         runs at the level declared in AGENTS.md, else standard;
+                         lint defaults to standard
   --base-dir <dir>       Where spec discovery starts / the --workspace root (code links resolve against the spec's own directory)
   --spec <path>          Explicit spec file (link, show, impact)
   --workspace, --all     validate/status/check: run across every spec in the repo (one exit code)

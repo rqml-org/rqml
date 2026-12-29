@@ -40,7 +40,10 @@ discovery (handy in monorepos; see the [Monorepo guide](/docs/monorepo)). Prefer
 `path` or `file`, so the agent never inlines a multi-thousand-line spec into a tool
 call. When `path` is given, `implements` code links resolve against the spec's
 directory unless `baseDir` overrides it. `strictness` is `relaxed` · `standard` ·
-`strict` · `certified`.
+`strict` · `certified`; leave it out to check at the level the project declares in
+`AGENTS.md`, or at `standard` when none is declared, exactly as
+[`rqml check`](../ci/index.md#where-the-level-comes-from) does. The result then
+carries the declaring file's path in `strictnessDeclaredIn`.
 
 `rqml_show` and `rqml_impact` are the context-economy tools: an agent working on
 one requirement reads a few-hundred-token slice instead of the whole document.

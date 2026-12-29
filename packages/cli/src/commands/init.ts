@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { strictnessInText } from "@rqml/core";
 import {
   AGENTS_TEMPLATE,
   DEFAULT_SCHEMA_VERSION,
@@ -43,14 +44,9 @@ const RQML_BEGIN =
   "<!-- BEGIN RQML — managed by `rqml init`; edit outside this block, refresh by re-running `rqml init` -->";
 const RQML_END = "<!-- END RQML -->";
 const BLOCK_RE = /<!-- BEGIN RQML\b[\s\S]*?<!-- END RQML -->/;
+/** The template's own declaration, for rewriting. Reading is `strictnessInText`'s job. */
 const STRICTNESS_RE =
   /^(#{1,3}\s*Strictness:\s*)`?(relaxed|standard|strict|certified)`?\s*$/m;
-
-/** The strictness level a document already declares, or `null` if none. */
-function declaredStrictness(text: string): Strictness | null {
-  const m = text.match(STRICTNESS_RE);
-  return m ? (m[2] as Strictness) : null;
-}
 
 /** The canonical template with its strictness declaration set to `level`. */
 function templateAt(level: Strictness): string {
@@ -81,7 +77,7 @@ export function applyAgentsTemplate(existing: string | null): {
   content: string;
   action: AgentsAction;
 } {
-  const level = (existing && declaredStrictness(existing)) || "standard";
+  const level = (existing && strictnessInText(existing)) || "standard";
   const block = rqmlBlock(level);
 
   if (existing === null) return { content: `${block}\n`, action: "created" };

@@ -2,8 +2,9 @@
  * @rqml/core: the canonical TypeScript/JavaScript engine for RQML.
  *
  * This entry is WASM-free. XSD validation lives behind the separate
- * `@rqml/core/validate` entry so the libxml2 WASM runtime is only loaded by
- * consumers that actually validate.
+ * `@rqml/core/validate` entry, and the gate's verdict, which includes it, behind
+ * `@rqml/core/check`, so the libxml2 WASM runtime is only loaded by consumers
+ * that actually validate.
  */
 
 export * from "./model/types.js";
@@ -143,6 +144,16 @@ export {
   type ImplementsLink,
   type PrematureImplementation,
 } from "./check/index.js";
+export {
+  declaredStrictness,
+  isStrictnessLevel,
+  resolveStrictness,
+  STRICTNESS_LEVELS,
+  strictnessInText,
+  type DeclaredStrictness,
+  type ResolvedStrictness,
+  type StrictnessLevel,
+} from "./check/strictness.js";
 
 export {
   discoverSpecs,

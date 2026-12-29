@@ -24,7 +24,9 @@ the RQML engine (`@rqml/core`) to coding agents as tools over stdio.
 Each document-reading tool accepts the document inline as `xml`, as a filesystem
 `path` (read without modification — REQ-MCP-PATH-INPUT), or as a `file` whose
 governing spec is resolved by nearest-wins discovery (handy in monorepos);
-`rqml_check` and `rqml_matrix` take additional options. Every tool is backed by `@rqml/core`, so results are
+`rqml_check` and `rqml_matrix` take additional options. Without a `strictness`,
+`rqml_check` runs at the level the project declares in `AGENTS.md`, else `standard`.
+Every tool is backed by `@rqml/core`, so results are
 equivalent to the corresponding `rqml` CLI command (REQ-MCP-PARITY); responses
 are text/JSON only (the server depends on no optional MCP client features such as
 resources or elicitation), and it performs no irreversible filesystem actions

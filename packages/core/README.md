@@ -17,6 +17,11 @@ reuses, so there is one implementation of how RQML is parsed and checked
 - **Trace** — resolve trace edges, index declared ids, find dangling references.
 - **Coverage / gate** — deterministic coverage, drift, and impact over the trace
   graph; `approvalGate()` flags implementation linked to non-approved requirements.
+- **Check** (`@rqml/core/check`) — `check()` gives the gate's verdict for a project
+  at a strictness level. `rqml check` and the MCP `rqml_check` tool both call it, so
+  the rules for what fails at which level exist once (`REQ-CORE-CHECK-VERDICT`).
+  `declaredStrictness()` and `resolveStrictness()` read the level a project declares
+  in `AGENTS.md`.
 - **Edit** — `appendTraceEdge`/`updateTraceEdge` record trace links and
   `setStatus` transitions a requirement's status, all as safe textual edits.
 - **Export** — document outline + Markdown (`buildOutline`/`outlineToMarkdown`,
@@ -28,11 +33,12 @@ reuses, so there is one implementation of how RQML is parsed and checked
 ```ts
 import { parse, serialize, lint, resolveTrace, buildMatrix, projectOutline, setStatus, approvalGate } from "@rqml/core";
 import { validate } from "@rqml/core/validate"; // separate entry: loads the XSD engine
+import { check } from "@rqml/core/check"; // separate entry: validates, so it loads it too
 ```
 
 The main entry never loads the validation engine, so consumers that only parse,
-lint, or trace stay lean. The `.` and `./validate` entry points and the ESM
-output are a **stable contract** the VS Code extension depends on — keep them.
+lint, or trace stay lean. The `.`, `./validate`, and `./check` entry points and the
+ESM output are a **stable contract**; the VS Code extension depends on the first two.
 
 ## Boundaries
 

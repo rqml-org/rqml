@@ -501,20 +501,18 @@ per-unit form.
 
 ## Choosing a strictness level
 
-Two different things are called strictness. The [Development
-Process](../development-process/index.md) describes *process* strictness — how
-much ceremony your agents are expected to follow. This section is about *gate*
-strictness: what `rqml check` blocks on. They share the four level names and
-nothing else.
-
-For `rqml check` there are only **two distinct behaviours**:
+A project declares one strictness level, in the `## Strictness:` heading that
+`rqml init` writes into `AGENTS.md`. It tells your agents how much of the
+[Development Process](../development-process/index.md) to follow, and it is the
+level `rqml check` runs at. This section is about the second part: what the check
+blocks on.
 
 | Level | What `rqml check` blocks on |
 | --- | --- |
 | `relaxed` | Validation · integrity · drift |
-| `standard` (default) | Identical to `relaxed` |
+| `standard` (when none is declared) | Identical to `relaxed` |
 | `strict` | The above, plus five coverage classes |
-| `certified` | Identical to `strict` |
+| `certified` | The above, plus a linked file that changed around an unchanged [fragment](../tooling/cli.md#fragment-scope) |
 
 Two consequences fall out of that table:
 
@@ -522,10 +520,10 @@ Two consequences fall out of that table:
 gated yet" does not work — changed or missing implementation code fails the build
 regardless. Relaxed is not an off switch.
 
-**Choosing between `strict` and `certified` for CI is choosing nothing.** The
-findings, the exit code and the blocking behaviour are identical; the only
-difference is the level named in the verdict line and in the `strictness` field of
-`--json`.
+**`certified` differs from `strict` in one case only:** a link to a named fragment,
+such as `package.json#bin`, whose file changed while the fragment did not. If no
+link in your spec names a fragment of a JSON file, the two levels block on the same
+things.
 
 The five coverage classes that `strict` adds, and only these five, are: a goal
 with no requirement satisfying it · a requirement with no verification edge · a
@@ -533,12 +531,33 @@ requirement that satisfies nothing · an **approved** requirement with no
 implementation · an `implements` edge pointing at a requirement that is not yet
 approved. Anything not on that list will not block.
 
-**Gate strictness comes only from the flag.** `rqml init` writes a
-`## Strictness: standard` heading into your `AGENTS.md` — that declares process
-strictness for your agents, and `rqml check` never reads it back. There is no
-config file and no environment variable. Editing that heading to `strict` leaves
-CI running at `standard`, silently. If you want strict in CI, pass
-`--strictness strict`.
+### Where the level comes from
+
+1. **`--strictness <level>`**, when you pass it. It wins over everything else.
+2. **The declared level**: the `## Strictness:` heading of the nearest `AGENTS.md`
+   that has one, looking in the spec's directory and then in each parent directory
+   as far as the repository boundary. With `--workspace`, each spec gets the level
+   declared for its own directory.
+3. **`standard`**, when no level is declared.
+
+When the level was declared, the verdict line says where, and `--json` carries the
+file's path in `strictnessDeclaredIn`:
+
+```text
+✗ check fail (strict, declared in AGENTS.md) — /home/runner/work/repo/repo/requirements.rqml
+```
+
+:::caution Changed in `@rqml/cli` 0.12.0
+Earlier versions never read the heading: a plain `rqml check` ran at `standard`
+whatever the project declared. If your `AGENTS.md` declares `strict` or `certified`,
+the first run on 0.12.0 can fail where it used to pass. Those are findings your
+declared level already asked for. To keep the earlier verdict while you work through
+them, pass `--strictness standard`, or declare the level you actually meet.
+:::
+
+A pull request that edits the heading also edits the level its own build runs at.
+Where that matters, pass `--strictness` in the workflow, and review changes to the
+workflow and to `AGENTS.md` with the same care.
 
 ### From standard to strict
 
@@ -548,14 +567,16 @@ findings. And `rqml check` has no way to scope itself to the files a pull reques
 touched, so adopting RQML mid-project surfaces the entire backlog in one run.
 
 The RQML repositories disagree with each other on purpose. Some run two steps —
-`rqml check`, then `rqml check --strictness strict` — and pass both. Others,
+a standard check, then `rqml check --strictness strict` — and pass both. Others,
 including the toolchain's own repository, run the standard gate only and do not
 yet pass strict. A reader who cannot pass strict is in the same position as the
 reference implementation, not behind it.
 
 **Do not reach for `|| true` or `continue-on-error`.** Both make a failing gate
 report success, which is worse than no gate — it is a gate everyone trusts and
-nobody has. The honest version is two jobs: one required, one advisory.
+nobody has. The honest version is two jobs: one required, one advisory. Declare
+`standard` in `AGENTS.md` while you are on this ramp, since that is the level the
+required job runs at.
 
 ```yaml
 # .github/workflows/rqml.yml
@@ -801,7 +822,7 @@ lists every code link if you need to look one up.
 | `premature-implementation`, `strict` only | An `implements` edge points at a requirement that is not approved | Approve the requirement (`rqml approve <id>`) or stop implementing it |
 | `unimplemented-requirement`, `strict` only | A requirement with no `implements` edge. It blocks only when the requirement's `status="approved"` — but the printed rule is identical either way | Check the requirement's status (or the `unimplementedApprovedRequirements` array in `--json`) before deciding it is noise. Approved: implement and link it, or move it back to `draft`. Not approved: nothing to do |
 | `✗ ambiguous spec directory`, exit `2` | Workspace mode found a directory with several `*.rqml` files and no `requirements.rqml` | Rename one to `requirements.rqml`, or `--ignore` that directory by base name |
-| exit `64` | You invoked the command wrong | A workflow bug, not a spec problem. Note that a *bad flag value* fails loudly like this, but an **unknown flag name is silently ignored** — `--strictnes strict` runs `standard` and exits 0 |
+| exit `64` | You invoked the command wrong | A workflow bug, not a spec problem. Note that a *bad flag value* fails loudly like this, but an **unknown flag name is silently ignored** — `--strictnes strict` runs at the declared level, or `standard`, and can exit 0 |
 
 Two habits make this table rarely necessary. First, never hand-edit
 `.rqml/baseline.json`, and never delete it to make CI green — deleting it works
@@ -892,7 +913,7 @@ a Jenkins `catchError`, or a bare `|| true`.
 | --- | --- |
 | Gate one spec | `npx rqml check` |
 | Gate every spec in a monorepo | `npx rqml check --workspace` |
-| Add coverage enforcement | `--strictness strict` (`certified` is identical) |
+| Add coverage enforcement | Declare `strict` in `AGENTS.md`, or pass `--strictness strict` |
 | Make CI actually block a merge | a ruleset requiring the **job** name, Enforcement `Active`, empty bypass list |
 | Prove the gate blocks | open a pull request that drifts a linked file on purpose |
 | Stop drift passing silently | commit `.rqml/baseline.json`; assert it exists before the gate |

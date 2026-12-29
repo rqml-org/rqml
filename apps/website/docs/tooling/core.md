@@ -44,6 +44,9 @@ ESM, TypeScript types included, Node 18+.
   **changed**. Where the locator names a `#fragment` with exact semantics, a
   file that changed around unchanged evidence is separated out as
   **context-changed** rather than reported as drift.
+- **Check** — `check()` gives the gate's verdict for a project at a strictness
+  level: the same function `rqml check` and the MCP `rqml_check` tool call.
+  `declaredStrictness()` reads the level a project declares in `AGENTS.md`.
 - **Extract** — `extractArtifact()` returns one artifact's statement, acceptance
   criteria, and trace neighborhood; `sliceToMarkdown()` renders it for agent
   context, so a consumer reads a slice instead of the whole document.
@@ -61,23 +64,27 @@ ESM, TypeScript types included, Node 18+.
   row per requirement (status, goals, implementing code, verifying tests,
   coverage), the single source every surface renders.
 
-## Two entry points
+## Three entry points
 
 Validation pulls in the libxml2 WASM runtime, so it lives behind a **separate,
-lazily loaded** entry. Consumers that only parse, lint, or trace never pay for it.
+lazily loaded** entry, and so does the check, which validates. Consumers that only
+parse, lint, or trace never pay for it.
 
 ```ts
 import {
   parse, serialize, lint, resolveTrace, computeCoverage, detectDrift,
   impactOf, extractArtifact, appendTraceEdge, updateTraceEdge, setStatus,
   skeleton, computeBaseline, buildMatrix, projectOutline, approvalGate,
+  resolveStrictness,
 } from "@rqml/core";
 import { validate } from "@rqml/core/validate"; // loads the XSD engine
+import { check } from "@rqml/core/check";       // loads it too
 ```
 
 :::info Stable contract
-The `.` and `@rqml/core/validate` entry points and the ESM output are a stable
-contract — the VS Code extension consumes them directly.
+The `.`, `@rqml/core/validate`, and `@rqml/core/check` entry points and the ESM
+output are a stable contract — the VS Code extension consumes the first two
+directly.
 :::
 
 ## Examples
@@ -110,6 +117,36 @@ const ok = v.valid && integrity.length === 0;
 The schema version is detected from the document's namespace
 (`xmlns="https://rqml.org/schema/2.2.0"`); pass `{ schemaVersion }` to force one.
 The XSD text is bundled from `@rqml/schema`, so this works with no network access.
+
+### The gate's verdict
+
+```ts
+import { resolveStrictness } from "@rqml/core";
+import { check } from "@rqml/core/check";
+
+// The level given, else the one AGENTS.md declares, else "standard".
+const { level } = resolveStrictness(projectDir);
+
+const result = check({ dir: projectDir, strictness: level });
+// or, for a document you already hold: check({ xml, baseDir, strictness: level })
+
+switch (result.verdict) {
+  case "pass":
+    break;
+  case "fail":
+    // result.failed      = { validation, drift, coverage }: what made it fail
+    // result.diagnostics = the findings, as `rqml check` prints them
+    break;
+  case "none":
+    // no single spec governs the directory; result.reason says why
+    break;
+}
+```
+
+Use this when you need the verdict, rather than combining validation, coverage and
+drift yourself: what fails at which level is decided in this function and nowhere
+else. The level is required, so a level can never be assumed by accident.
+`"none"` occurs only for a directory, and it is not a pass.
 
 ### Coverage and drift
 

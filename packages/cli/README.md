@@ -30,7 +30,8 @@ rqml <command> [spec.rqml] [options]
   migrate [path]   Rewrite a 2.0.1/2.1.0 spec to the current schema version (--dry-run)
 
   --json                     Machine-readable output (REQ-CLI-JSON)
-  --strictness <level>       relaxed | standard | strict | certified
+  --strictness <level>       relaxed | standard | strict | certified. Without it, check runs
+                             at the level declared in AGENTS.md, else standard
   --workspace, --all         Run validate/status/check across every spec in the repo (one exit code)
   --ignore <names>           Comma-separated directory names to skip during --workspace discovery
   --base-dir <dir>           Where spec discovery starts / the --workspace root
@@ -56,3 +57,9 @@ unit. In a repo with multiple specs, `rqml check --workspace` gates them all.
 `rqml check` exits non-zero only when the document is invalid or has blocking
 drift/coverage, so it works as a CI and editor-save gate. It invokes no language
 model: identical inputs yield identical verdicts (REQ-ENFORCE-DETERMINISM).
+
+What blocks depends on the strictness level: the one given with `--strictness`,
+else the one in the `## Strictness:` heading of the nearest `AGENTS.md`, looking in
+the spec's directory and then in each parent directory as far as the repository
+boundary, else `standard` (REQ-CHECK-DECLARED-LEVEL). The verdict line names the
+`AGENTS.md` the level came from.

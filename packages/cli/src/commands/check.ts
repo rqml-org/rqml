@@ -1,107 +1,49 @@
 import { readFileSync } from "node:fs";
-import { dirname } from "node:path";
-import {
-  checkIntegrity,
-  computeCoverage,
-  detectDrift,
-  loadBaseline,
-  parse,
-} from "@rqml/core";
+import { dirname, relative } from "node:path";
+import { resolveStrictness } from "@rqml/core";
 import { formatDiagnostic } from "../report.js";
-import {
-  type Args,
-  EXIT,
-  type Strictness,
-  isWorkspace,
-  parseArgs,
-  resolveSpecPath,
-} from "../runtime.js";
+import { type Args, EXIT, isWorkspace, parseArgs, resolveSpecPath } from "../runtime.js";
 import { type SpecRunResult, runWorkspace } from "../workspace.js";
-
-/** Coverage findings block the gate at strict and certified levels. */
-function coverageBlocks(strictness: Strictness): boolean {
-  return strictness === "strict" || strictness === "certified";
-}
-
-/**
- * A file that changed around an unchanged fragment is not implementation drift,
- * so it is advisory everywhere except certified — where the evidence is the
- * whole file an auditor would read, not just the span the locator names
- * (REQ-CORE-DRIFT-SCOPE).
- */
-function contextChangeBlocks(strictness: Strictness): boolean {
-  return strictness === "certified";
-}
 
 /**
  * Run the gate against one already-resolved spec, returning its verdict, JSON
  * report, and human block without writing to stdout (so the workspace runner
- * can aggregate). `args.baseDir` is the spec's own directory, so code links and
- * the drift baseline resolve per-unit.
+ * can aggregate). `args.baseDir` is the spec's own directory, so code links, the
+ * drift baseline, and the declared strictness level resolve per-unit.
+ *
+ * The verdict is `@rqml/core`'s (REQ-CORE-CHECK-VERDICT): this function decides
+ * nothing, it only turns the result into output and an exit code.
  */
 async function checkOne(path: string, args: Args): Promise<SpecRunResult> {
   const xml = readFileSync(path, "utf8");
+  const given = args.flags.has("strictness") ? args.strictness : undefined;
+  const { level, declaredIn } = resolveStrictness(args.baseDir, given);
 
-  const { validate } = await import("@rqml/core/validate");
-  const validation = validate(xml);
-  const integrity = validation.valid ? checkIntegrity(xml) : [];
-
-  const parsed = parse(xml);
-  const coverage = parsed.ok ? computeCoverage(parsed.document) : undefined;
-  const driftOptions: Parameters<typeof detectDrift>[1] = { baseDir: args.baseDir };
-  const baseline = loadBaseline(args.baseDir);
-  if (baseline !== undefined) driftOptions.baseline = baseline;
-  const drift = parsed.ok ? detectDrift(parsed.document, driftOptions) : undefined;
-
-  const validationFailed = !validation.valid || integrity.length > 0;
-  const driftFailed =
-    (drift?.drifted.length ?? 0) > 0 ||
-    (contextChangeBlocks(args.strictness) && (drift?.contextChanged.length ?? 0) > 0);
-  const coverageProblemCount =
-    (coverage?.uncoveredGoals.length ?? 0) +
-    (coverage?.unverifiedRequirements.length ?? 0) +
-    (coverage?.orphanRequirements.length ?? 0) +
-    (coverage?.unimplementedApprovedRequirements.length ?? 0) +
-    (coverage?.prematureImplementations.length ?? 0);
-  const coverageFailed = coverageBlocks(args.strictness) && coverageProblemCount > 0;
-
-  const verdict: "pass" | "fail" =
-    validationFailed || driftFailed || coverageFailed ? "fail" : "pass";
-
-  const diagnostics = [
-    ...validation.diagnostics,
-    ...integrity,
-    ...(drift?.diagnostics ?? []),
-    ...(coverageFailed ? (coverage?.diagnostics ?? []) : []),
-  ];
+  const { check } = await import("@rqml/core/check");
+  const result = check({ xml, baseDir: args.baseDir, strictness: level });
 
   const report = {
     path,
-    verdict,
-    strictness: args.strictness,
-    schemaVersion: validation.schemaVersion,
-    valid: !validationFailed,
-    drift: drift?.drifted ?? [],
-    contextChanged: drift?.contextChanged ?? [],
-    coverage: coverage
-      ? {
-          uncoveredGoals: coverage.uncoveredGoals,
-          unverifiedRequirements: coverage.unverifiedRequirements,
-          unimplementedRequirements: coverage.unimplementedRequirements,
-          unimplementedApprovedRequirements: coverage.unimplementedApprovedRequirements,
-          prematureImplementations: coverage.prematureImplementations,
-          orphanRequirements: coverage.orphanRequirements,
-        }
-      : null,
-    diagnostics,
+    verdict: result.verdict,
+    strictness: result.strictness,
+    ...(declaredIn !== undefined ? { strictnessDeclaredIn: declaredIn } : {}),
+    schemaVersion: result.schemaVersion,
+    valid: !result.failed.validation,
+    drift: result.drift,
+    contextChanged: result.contextChanged,
+    coverage: result.coverage,
+    diagnostics: result.diagnostics,
   };
 
-  const verdictLine = `${verdict === "pass" ? "✓" : "✗"} check ${verdict} (${args.strictness}) — ${path}`;
-  const human = `${[...diagnostics.map(formatDiagnostic), verdictLine].join("\n")}\n`;
+  const source =
+    declaredIn !== undefined ? `, declared in ${relative(args.baseDir, declaredIn)}` : "";
+  const mark = result.verdict === "pass" ? "✓" : "✗";
+  const verdictLine = `${mark} check ${result.verdict} (${result.strictness}${source}) — ${path}`;
+  const human = `${[...result.diagnostics.map(formatDiagnostic), verdictLine].join("\n")}\n`;
 
-  const code = validationFailed
+  const code = result.failed.validation
     ? EXIT.VALIDATION
-    : driftFailed || coverageFailed
+    : result.verdict === "fail"
       ? EXIT.CHECK
       : EXIT.OK;
 
@@ -112,8 +54,9 @@ async function checkOne(path: string, args: Args): Promise<SpecRunResult> {
  * `rqml check` — the deterministic enforcement gate. Composes XSD + integrity
  * validation, trace coverage, and implementation drift into a single verdict and
  * a stable exit code (REQ-CLI-CHECK-GATE, REQ-ENFORCE-DETERMINISM). It invokes no
- * language model, so identical inputs yield identical verdicts. `--workspace` /
- * `--all` runs the gate across every unit spec beneath the base directory and
+ * language model, so identical inputs yield identical verdicts. Without
+ * `--strictness` it runs at the level the project declares in AGENTS.md
+ * (REQ-CHECK-DECLARED-LEVEL). `--workspace` / `--all` runs the gate across every unit spec beneath the base directory and
  * returns one aggregated exit code (REQ-WORKSPACE-FANOUT).
  */
 export async function runCheck(rest: string[]): Promise<number> {

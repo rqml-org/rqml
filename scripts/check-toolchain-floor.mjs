@@ -40,8 +40,7 @@ if (!/^\d+\.\d+\.\d+/.test(floor.cliFloor)) {
   failures.push(`cliFloor "${floor.cliFloor}" is not a semantic version.`);
 } else if (compare(floor.cliFloor, cliVersion) > 0) {
   failures.push(
-    `cliFloor ${floor.cliFloor} is above the published @rqml/cli ${cliVersion} — ` +
-      "no user could satisfy it. Release the CLI before raising the floor.",
+    `cliFloor ${floor.cliFloor} is above the published @rqml/cli ${cliVersion} — no user could satisfy it. Release the CLI before raising the floor.`,
   );
 }
 
@@ -74,8 +73,7 @@ function walk(dir) {
     const text = readFileSync(abs, "utf8");
     if (text.includes(needle) && /floor|minimum|at least|>=\s*0/i.test(text)) {
       failures.push(
-        `${relative(root, abs)} restates the floor ${floor.cliFloor} — derive it from ` +
-          "integrations/toolchain-floor.json instead.",
+        `${relative(root, abs)} restates the floor ${floor.cliFloor} — derive it from integrations/toolchain-floor.json instead.`,
       );
     }
   }

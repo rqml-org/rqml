@@ -1,0 +1,2873 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`rqml_check with an explicit level > is unchanged: approved requirement without implementation > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [
+      "REQ-A",
+    ],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: approved requirement without implementation > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [
+      "REQ-A",
+    ],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: approved requirement without implementation > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [
+      "REQ-A",
+    ],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: approved requirement without implementation > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [
+      "REQ-A",
+    ],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: carrental.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "GOAL-REVENUE",
+    ],
+    "unimplementedApprovedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unimplementedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+  },
+  "drift": [
+    {
+      "edgeId": "TRC-070",
+      "requirementId": "REQ-RES-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/reservation/ReservationService.java#L45-L120",
+    },
+    {
+      "edgeId": "TRC-071",
+      "requirementId": "REQ-IR-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/payment/StripePaymentGateway.java",
+    },
+  ],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: carrental.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "GOAL-REVENUE",
+    ],
+    "unimplementedApprovedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unimplementedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+  },
+  "drift": [
+    {
+      "edgeId": "TRC-070",
+      "requirementId": "REQ-RES-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/reservation/ReservationService.java#L45-L120",
+    },
+    {
+      "edgeId": "TRC-071",
+      "requirementId": "REQ-IR-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/payment/StripePaymentGateway.java",
+    },
+  ],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: carrental.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "GOAL-REVENUE",
+    ],
+    "unimplementedApprovedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unimplementedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+  },
+  "drift": [
+    {
+      "edgeId": "TRC-070",
+      "requirementId": "REQ-RES-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/reservation/ReservationService.java#L45-L120",
+    },
+    {
+      "edgeId": "TRC-071",
+      "requirementId": "REQ-IR-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/payment/StripePaymentGateway.java",
+    },
+  ],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: carrental.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "GOAL-REVENUE",
+    ],
+    "unimplementedApprovedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unimplementedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-003",
+      "REQ-NFR-001",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-001",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-001",
+      "REQ-PR-002",
+      "REQ-RES-001",
+      "REQ-RES-003",
+      "REQ-RES-004",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-001",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-005",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CR-001",
+      "REQ-CR-002",
+      "REQ-DR-001",
+      "REQ-DR-002",
+      "REQ-DR-003",
+      "REQ-IR-001",
+      "REQ-IR-002",
+      "REQ-IR-003",
+      "REQ-NFR-002",
+      "REQ-NFR-003",
+      "REQ-OR-001",
+      "REQ-OR-002",
+      "REQ-OR-003",
+      "REQ-PAY-002",
+      "REQ-PAY-003",
+      "REQ-PR-002",
+      "REQ-RES-005",
+      "REQ-RES-006",
+      "REQ-SEC-002",
+      "REQ-SEC-003",
+      "REQ-SEC-004",
+      "REQ-SEC-006",
+      "REQ-UXR-001",
+      "REQ-UXR-002",
+      "REQ-UXR-003",
+      "REQ-VEH-001",
+      "REQ-VEH-002",
+      "REQ-VEH-003",
+      "REQ-VEH-004",
+    ],
+  },
+  "drift": [
+    {
+      "edgeId": "TRC-070",
+      "requirementId": "REQ-RES-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/reservation/ReservationService.java#L45-L120",
+    },
+    {
+      "edgeId": "TRC-071",
+      "requirementId": "REQ-IR-002",
+      "status": "missing",
+      "uri": "file:src/main/java/com/driveeasy/payment/StripePaymentGateway.java",
+    },
+  ],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete, no baseline recorded > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete, no baseline recorded > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete, no baseline recorded > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: complete, no baseline recorded > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: dangling reference > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G1",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: dangling reference > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G1",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: dangling reference > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G1",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: dangling reference > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G1",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: draft requirement without implementation > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: draft requirement without implementation > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: draft requirement without implementation > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: draft requirement without implementation > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-A",
+    ],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: goal without a requirement > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G2",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: goal without a requirement > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G2",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: goal without a requirement > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G2",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: goal without a requirement > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "G2",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: helloworld.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "unverifiedRequirements": [
+      "REQ-HELLO-001",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: helloworld.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "unverifiedRequirements": [
+      "REQ-HELLO-001",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: helloworld.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "unverifiedRequirements": [
+      "REQ-HELLO-001",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: helloworld.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-HELLO-001",
+    ],
+    "unverifiedRequirements": [
+      "REQ-HELLO-001",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: implementation of a requirement that is not approved > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+      },
+    ],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: implementation of a requirement that is not approved > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+      },
+    ],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: implementation of a requirement that is not approved > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+      },
+    ],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: implementation of a requirement that is not approved > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+      },
+    ],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "changed",
+      "uri": "src/a.ts",
+    },
+  ],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "changed",
+      "uri": "src/a.ts",
+    },
+  ],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "changed",
+      "uri": "src/a.ts",
+    },
+  ],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "changed",
+      "uri": "src/a.ts",
+    },
+  ],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed around an unchanged fragment > certified 1`] = `
+{
+  "contextChanged": [
+    {
+      "edgeId": "E-BIN",
+      "requirementId": "REQ-A",
+      "status": "context-changed",
+      "uri": "package.json#bin",
+    },
+  ],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed around an unchanged fragment > relaxed 1`] = `
+{
+  "contextChanged": [
+    {
+      "edgeId": "E-BIN",
+      "requirementId": "REQ-A",
+      "status": "context-changed",
+      "uri": "package.json#bin",
+    },
+  ],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed around an unchanged fragment > standard 1`] = `
+{
+  "contextChanged": [
+    {
+      "edgeId": "E-BIN",
+      "requirementId": "REQ-A",
+      "status": "context-changed",
+      "uri": "package.json#bin",
+    },
+  ],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file changed around an unchanged fragment > strict 1`] = `
+{
+  "contextChanged": [
+    {
+      "edgeId": "E-BIN",
+      "requirementId": "REQ-A",
+      "status": "context-changed",
+      "uri": "package.json#bin",
+    },
+  ],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file missing > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "missing",
+      "uri": "src/gone.ts",
+    },
+  ],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file missing > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "missing",
+      "uri": "src/gone.ts",
+    },
+  ],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file missing > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "missing",
+      "uri": "src/gone.ts",
+    },
+  ],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: linked file missing > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "missing",
+      "uri": "src/gone.ts",
+    },
+  ],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: not well-formed > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": null,
+  "drift": [],
+  "strictness": "certified",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: not well-formed > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": null,
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: not well-formed > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": null,
+  "drift": [],
+  "strictness": "standard",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: not well-formed > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": null,
+  "drift": [],
+  "strictness": "strict",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: payments.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-LAT",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-AUTH",
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-FRAUD",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: payments.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-LAT",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-AUTH",
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-FRAUD",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: payments.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-LAT",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-AUTH",
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-FRAUD",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: payments.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-LAT",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-AUTH",
+      "REQ-FRAUD",
+      "REQ-LAT",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-FRAUD",
+      "REQ-REFUND",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement that satisfies nothing > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement that satisfies nothing > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement that satisfies nothing > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement that satisfies nothing > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-A",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement without verification > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [
+      "REQ-A",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement without verification > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [
+      "REQ-A",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement without verification > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [
+      "REQ-A",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: requirement without verification > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [
+      "REQ-A",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: reservations.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-BOOK",
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: reservations.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-BOOK",
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: reservations.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-BOOK",
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: reservations.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-BOOK",
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+    "unverifiedRequirements": [
+      "REQ-CANCEL",
+      "REQ-LAT",
+      "REQ-SEC",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: rqml-core.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PROVENANCE",
+      "REQ-STRICTNESS",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-PARSE-PERF",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-COVERAGE",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LAZY-WASM",
+      "REQ-LICENSE",
+      "REQ-LINT",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PARSE",
+      "REQ-PARSE-ERRORS",
+      "REQ-PROVENANCE",
+      "REQ-ROUNDTRIP",
+      "REQ-SERIALIZE",
+      "REQ-STRICTNESS",
+      "REQ-TRACE-RESOLVE",
+      "REQ-TYPED-API",
+      "REQ-VERSION-DISPATCH",
+      "REQ-WASM-LIBXML",
+      "REQ-XSD-VALIDATE",
+    ],
+    "unverifiedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-STRICTNESS",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: rqml-core.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PROVENANCE",
+      "REQ-STRICTNESS",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-PARSE-PERF",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-COVERAGE",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LAZY-WASM",
+      "REQ-LICENSE",
+      "REQ-LINT",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PARSE",
+      "REQ-PARSE-ERRORS",
+      "REQ-PROVENANCE",
+      "REQ-ROUNDTRIP",
+      "REQ-SERIALIZE",
+      "REQ-STRICTNESS",
+      "REQ-TRACE-RESOLVE",
+      "REQ-TYPED-API",
+      "REQ-VERSION-DISPATCH",
+      "REQ-WASM-LIBXML",
+      "REQ-XSD-VALIDATE",
+    ],
+    "unverifiedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-STRICTNESS",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: rqml-core.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PROVENANCE",
+      "REQ-STRICTNESS",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-PARSE-PERF",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-COVERAGE",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LAZY-WASM",
+      "REQ-LICENSE",
+      "REQ-LINT",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PARSE",
+      "REQ-PARSE-ERRORS",
+      "REQ-PROVENANCE",
+      "REQ-ROUNDTRIP",
+      "REQ-SERIALIZE",
+      "REQ-STRICTNESS",
+      "REQ-TRACE-RESOLVE",
+      "REQ-TYPED-API",
+      "REQ-VERSION-DISPATCH",
+      "REQ-WASM-LIBXML",
+      "REQ-XSD-VALIDATE",
+    ],
+    "unverifiedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-STRICTNESS",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: rqml-core.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PROVENANCE",
+      "REQ-STRICTNESS",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-PARSE-PERF",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-COVERAGE",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LAZY-WASM",
+      "REQ-LICENSE",
+      "REQ-LINT",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-PARSE",
+      "REQ-PARSE-ERRORS",
+      "REQ-PROVENANCE",
+      "REQ-ROUNDTRIP",
+      "REQ-SERIALIZE",
+      "REQ-STRICTNESS",
+      "REQ-TRACE-RESOLVE",
+      "REQ-TYPED-API",
+      "REQ-VERSION-DISPATCH",
+      "REQ-WASM-LIBXML",
+      "REQ-XSD-VALIDATE",
+    ],
+    "unverifiedRequirements": [
+      "REQ-API-STABILITY",
+      "REQ-BUNDLE-SCHEMAS",
+      "REQ-ESM",
+      "REQ-IMPACT",
+      "REQ-ISOMORPHIC",
+      "REQ-LICENSE",
+      "REQ-LINT-RULES",
+      "REQ-MODEL-TYPES",
+      "REQ-NPM",
+      "REQ-OFFLINE",
+      "REQ-ORPHAN",
+      "REQ-STRICTNESS",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: schema-invalid > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: schema-invalid > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: schema-invalid > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: schema-invalid > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: tasks.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LIST",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ADD",
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+    "unverifiedRequirements": [
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: tasks.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LIST",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ADD",
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+    "unverifiedRequirements": [
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: tasks.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LIST",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ADD",
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+    "unverifiedRequirements": [
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: tasks.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LIST",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ADD",
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+    "unverifiedRequirements": [
+      "REQ-COMPLETE",
+      "REQ-LIST",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: telemedicine.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-PHI",
+      "REQ-QUALITY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-QUALITY",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-PHI",
+      "REQ-PRESC",
+      "REQ-QUALITY",
+      "REQ-SCHED",
+      "REQ-VIDEO",
+    ],
+    "unverifiedRequirements": [
+      "REQ-PRESC",
+      "REQ-QUALITY",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: telemedicine.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-PHI",
+      "REQ-QUALITY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-QUALITY",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-PHI",
+      "REQ-PRESC",
+      "REQ-QUALITY",
+      "REQ-SCHED",
+      "REQ-VIDEO",
+    ],
+    "unverifiedRequirements": [
+      "REQ-PRESC",
+      "REQ-QUALITY",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: telemedicine.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-PHI",
+      "REQ-QUALITY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-QUALITY",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-PHI",
+      "REQ-PRESC",
+      "REQ-QUALITY",
+      "REQ-SCHED",
+      "REQ-VIDEO",
+    ],
+    "unverifiedRequirements": [
+      "REQ-PRESC",
+      "REQ-QUALITY",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: telemedicine.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-PHI",
+      "REQ-QUALITY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [
+      "QGOAL-QUALITY",
+    ],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-PHI",
+      "REQ-PRESC",
+      "REQ-QUALITY",
+      "REQ-SCHED",
+      "REQ-VIDEO",
+    ],
+    "unverifiedRequirements": [
+      "REQ-PRESC",
+      "REQ-QUALITY",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: unknown schema version > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: unknown schema version > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: unknown schema version > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: unknown schema version > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [],
+    "unverifiedRequirements": [],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": false,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: warehouse_robots.rqml > certified 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ASSIGN",
+      "REQ-AVOID",
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "unverifiedRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+  },
+  "drift": [],
+  "strictness": "certified",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: warehouse_robots.rqml > relaxed 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ASSIGN",
+      "REQ-AVOID",
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "unverifiedRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+  },
+  "drift": [],
+  "strictness": "relaxed",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: warehouse_robots.rqml > standard 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ASSIGN",
+      "REQ-AVOID",
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "unverifiedRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+  },
+  "drift": [],
+  "strictness": "standard",
+  "valid": true,
+  "verdict": "pass",
+}
+`;
+
+exports[`rqml_check with an explicit level > is unchanged: warehouse_robots.rqml > strict 1`] = `
+{
+  "contextChanged": [],
+  "coverage": {
+    "orphanRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "prematureImplementations": [],
+    "uncoveredGoals": [],
+    "unimplementedApprovedRequirements": [],
+    "unimplementedRequirements": [
+      "REQ-ASSIGN",
+      "REQ-AVOID",
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+    "unverifiedRequirements": [
+      "REQ-LOG",
+      "REQ-RECOVERY",
+    ],
+  },
+  "drift": [],
+  "strictness": "strict",
+  "valid": true,
+  "verdict": "fail",
+}
+`;
