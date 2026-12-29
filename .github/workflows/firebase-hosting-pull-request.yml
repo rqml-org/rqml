@@ -13,9 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The deploy step fetches the newest Firebase CLI, which needs Node.js 22
+      # or later (v16 refused Node.js 20).
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       # The documentation site lives in apps/website and builds with its own npm.
       - run: npm ci && npm run build
         working-directory: apps/website
