@@ -136,14 +136,22 @@ const KNOWN_ROOT_ATTRS = new Set([
   "@_status",
 ]);
 
-const parser = new XMLParser({
+const PARSER_OPTIONS = {
   ignoreAttributes: false,
   attributeNamePrefix: ATTR_PREFIX,
   parseAttributeValue: false,
   parseTagValue: false,
   trimValues: true,
-  isArray: (name) => ARRAY_TAGS.has(name),
-});
+  isArray: (name: string) => ARRAY_TAGS.has(name),
+};
+
+const parser = new XMLParser(PARSER_OPTIONS);
+
+/**
+ * The same parser, except that it leaves every entity reference as it stands
+ * in the text. See {@link parseTree}.
+ */
+const asWrittenParser = new XMLParser({ ...PARSER_OPTIONS, processEntities: false });
 
 type Node = Record<string, unknown>;
 
@@ -1017,4 +1025,31 @@ export function parse(xml: string): ParseResult {
   setRawSections(document, raw);
 
   return { ok: true, document };
+}
+
+/**
+ * The parser's own tree of a document, before the model is built from it: the
+ * same parser and the same options as {@link parse}. Internal to the library
+ * and not exported from the package (ADR-0020): a textual edit reads its result
+ * back by comparing the trees of the text before and after.
+ *
+ * With `"resolved"` the tree is the one {@link parse} builds the model from.
+ * With `"as-written"` every entity reference stays as it stands in the text, so
+ * that an attribute value in the tree is decided by the text of its own tag and
+ * by nothing else. In a document that declares entities of its own, a resolved
+ * value can change through a change to the declaration, far from the tag; an
+ * edit that must know where its change landed compares as-written trees.
+ *
+ * In both, comments and a document type declaration are not in the tree; the
+ * text of a CDATA section is part of the text of its element; a processing
+ * instruction stands under its own "?name" key. Attribute values are trimmed.
+ *
+ * Call it only on text that {@link parse} has accepted: it does not check that
+ * the text is well-formed.
+ */
+export function parseTree(
+  xml: string,
+  references: "resolved" | "as-written" = "resolved",
+): unknown {
+  return (references === "resolved" ? parser : asWrittenParser).parse(xml);
 }

@@ -104,6 +104,19 @@ rqml check                                             # the gate — must exit 
   `--refresh <edge-id>` re-blesses one artifact's baseline without re-stating
   the URI (see [Drift baselines](#drift-baselines)).
 
+`approve` changes one attribute and reports what it did only when that is true:
+
+- It changes the status of the element the document **declares** under that id.
+  A copy of the element inside an XML comment, a CDATA section or a processing
+  instruction is never taken for it, and the tag is found however it is written
+  (either kind of quote, a `>` inside an attribute value, several lines).
+- Before it reports `draft → approved` it reads its result back: the parsed
+  document must differ from the one before in that one status and nothing else.
+  If it cannot confirm that, it changes nothing and exits non-zero.
+- It writes the file **only if the result validates**, as `link` does. An id
+  that names an element without a lifecycle status (an acceptance criterion, a
+  glossary term) is refused, and so is an id that is declared twice.
+
 `skeleton` exists so nobody hand-rolls invalid structure. It covers every
 authorable element — requirements and trace edges, but equally goals, scenarios,
 glossary terms, business rules and entities — so "never invent element shapes"

@@ -204,7 +204,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "rqml_approve",
     description:
-      "Transition a requirement's lifecycle status (default approved). Writes the spec FILE textually, re-validating first — requires path (explicit caller intent per REQ-MCP-READONLY).",
+      "Transition the lifecycle status of a declared artifact that carries one (requirement, goal, quality goal, decision, issue, approval, trace edge); default approved. Writes the spec FILE textually and only if the result validates; success is reported only after the change has been read back — requires path (explicit caller intent per REQ-MCP-READONLY).",
     inputSchema: {
       type: "object",
       properties: {
@@ -331,17 +331,21 @@ function str(args: Record<string, unknown>, name: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** Validate the edited document and write it, or return the error result. */
+/**
+ * Validate the edited document and write it, or return the error result with
+ * `refusal` as its message. Nothing is written unless the document validates.
+ */
 async function writeValidated(
   path: string,
   xml: string,
+  refusal = "link would invalidate the document; nothing written",
 ): Promise<Record<string, unknown> | undefined> {
   const { validate } = await import("@rqml/core/validate");
   const validation = validate(xml);
   if (!validation.valid) {
     return {
       ok: false,
-      error: "link would invalidate the document; nothing written",
+      error: refusal,
       diagnostics: validation.diagnostics,
     };
   }
@@ -576,7 +580,14 @@ export async function callTool(
       const status = str(args, "status") ?? "approved";
       const result = setStatus(xml, { artifactId: id, status });
       if (!result.ok) return { ok: false, error: result.error };
-      writeFileSync(resolve(path), result.xml);
+      // Written only if the result validates, as rqml_link does
+      // (REQ-CORE-SETSTATUS-DECLARED, ADR-0020).
+      const refused = await writeValidated(
+        path,
+        result.xml,
+        "the result does not validate against the schema; nothing written",
+      );
+      if (refused !== undefined) return refused;
       return { ok: true, id, status, previousStatus: result.previousStatus ?? null };
     }
     case "rqml_gate": {

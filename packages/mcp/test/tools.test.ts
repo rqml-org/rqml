@@ -26,6 +26,34 @@ const SPEC = `<?xml version="1.0" encoding="UTF-8"?>
   </trace>
 </rqml>`;
 
+/**
+ * A valid spec in which a commented-out copy of a draft requirement's opening
+ * tag stands before the declared requirement (REQ-CORE-SETSTATUS-DECLARED).
+ */
+const GREET_TAG = '<req id="REQ-GREET" type="FR" title="Greets" status="draft">';
+const GREET_SPEC = `<?xml version="1.0" encoding="UTF-8"?>
+<rqml xmlns="https://rqml.org/schema/2.2.0" version="2.2.0" docId="MCPTEST-2" status="draft">
+  <meta><title>t</title><system>s</system></meta>
+  <requirements>
+    <!-- An older wording, kept for reference:
+    <req id="REQ-GREET" type="FR" title="Greets" status="deprecated">
+      <statement>The system SHOULD greet.</statement>
+    </req>
+    -->
+    ${GREET_TAG}
+      <statement>The system SHALL greet the user by name.</statement>
+      <acceptance>
+        <criterion id="CRIT-GREET-1">
+          <given>A user named Ann</given>
+          <when>The program starts</when>
+          <then>It prints a greeting.</then>
+        </criterion>
+      </acceptance>
+    </req>
+  </requirements>
+</rqml>
+`;
+
 describe("MCP tools", () => {
   let dir: string;
   let spec: string;
@@ -110,6 +138,64 @@ describe("MCP tools", () => {
     expect(readFileSync(spec, "utf8")).toContain(
       'id="REQ-A" type="FR" title="r" status="review"',
     );
+  });
+
+  it("approves the declared requirement, not a commented-out copy (CRIT-APPROVE-NO-FALSE-REPORT)", async () => {
+    writeFileSync(spec, GREET_SPEC);
+    const valid = (await callTool("rqml_validate", { path: spec })) as { valid: boolean };
+    expect(valid.valid).toBe(true);
+
+    const r = await callTool("rqml_approve", { path: spec, id: "REQ-GREET" });
+    // The previous status is the declared one, not the copy's "deprecated".
+    expect(r).toEqual({
+      ok: true,
+      id: "REQ-GREET",
+      status: "approved",
+      previousStatus: "draft",
+    });
+    // The declared tag changed; the comment is as it was.
+    expect(readFileSync(spec, "utf8")).toBe(
+      GREET_SPEC.replace(GREET_TAG, GREET_TAG.replace('"draft"', '"approved"')),
+    );
+    const slice = (await callTool("rqml_show", { path: spec, id: "REQ-GREET" })) as {
+      status: string;
+      markdown: string;
+    };
+    expect(slice.status).toBe("approved");
+    expect(slice.markdown).toContain("status: approved");
+  });
+
+  it("refuses to approve an acceptance criterion and leaves the spec as it was (CRIT-APPROVE-KEEPS-VALID)", async () => {
+    writeFileSync(spec, GREET_SPEC);
+    const r = (await callTool("rqml_approve", { path: spec, id: "CRIT-GREET-1" })) as {
+      ok: boolean;
+      error: string;
+    };
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain("carries no lifecycle status");
+    expect(readFileSync(spec, "utf8")).toBe(GREET_SPEC);
+    const valid = (await callTool("rqml_validate", { path: spec })) as { valid: boolean };
+    expect(valid.valid).toBe(true);
+  });
+
+  it("rqml_approve writes nothing when its result does not validate (REQ-CORE-SETSTATUS-DECLARED)", async () => {
+    // Parses, but the schema requires a title on a requirement.
+    const invalid = GREET_SPEC.replace(
+      GREET_TAG,
+      GREET_TAG.replace(' title="Greets"', ""),
+    );
+    writeFileSync(spec, invalid);
+    const r = (await callTool("rqml_approve", { path: spec, id: "REQ-GREET" })) as {
+      ok: boolean;
+      error: string;
+      diagnostics: unknown[];
+    };
+    expect(r.ok).toBe(false);
+    expect(r.error).toBe(
+      "the result does not validate against the schema; nothing written",
+    );
+    expect(r.diagnostics.length).toBeGreaterThan(0);
+    expect(readFileSync(spec, "utf8")).toBe(invalid);
   });
 
   it("returns a read-only gate verdict, equal by path and inline (REQ-ENFORCE-APPROVAL-GATE)", async () => {
