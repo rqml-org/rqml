@@ -6,10 +6,21 @@ on:
 
 concurrency: release-${{ github.ref }}
 
-# changesets/action needs to push version commits/tags and open the Version PR.
+# changesets/action pushes the version commit and the tags and opens the
+# Version PR (contents, pull-requests).
+#
+# id-token lets the job ask GitHub for this run's identity token. npm hands it
+# to the registry, which answers with a credential for this one publish
+# (trusted publishing). The workflow holds no npm token and reads no secret of
+# its own (REQ-RELEASE-NO-STORED-CREDENTIAL, ADR-0022, ADR-0023).
+#
+# Each package's settings at the registry name this file, release.yml, as the
+# one workflow that may publish it. A setting cannot be edited: after a rename
+# of this file the settings have to be deleted and made again.
 permissions:
   contents: write
   pull-requests: write
+  id-token: write
 
 jobs:
   release:
@@ -20,9 +31,11 @@ jobs:
       # Version comes from package.json "packageManager"; don't also pass `version`.
       - uses: pnpm/action-setup@v4
 
+      # Trusted publishing needs npm 11.5.1 or later, and the job publishes with
+      # the npm its Node.js brings: 24.5.0 is the first Node.js that brings one.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
 
@@ -32,22 +45,51 @@ jobs:
       # needs dist/ present (REQ-RELEASE-REPIN).
       - run: pnpm build
 
+      # An npm too old for trusted publishing fails at the publish with an
+      # error that reads like a wrong setting at the registry. Stop here
+      # instead, with both version numbers.
+      - name: The runner can publish under the run's identity
+        run: node scripts/check-release-publishing.mjs --runner
+
       # Opens/updates a "Version Packages" PR, or publishes @rqml/schema,
-      # @rqml/core, rqml, and @rqml/mcp to npm when a release PR is merged.
+      # @rqml/core, @rqml/cli and @rqml/mcp to npm when a release PR is merged.
       #
       # `version` overrides the default `changeset version` with the root script,
       # which bumps and then re-pins the drift baselines the bump invalidates —
       # so the Version Packages PR is green instead of landing drift on main
       # (REQ-RELEASE-REPIN). Scoped: it re-pins only manifests this bump touched,
       # and only when their diff is confined to versions and @rqml/* pins.
+      #
+      # No npm token is passed. Without one the action writes no .npmrc of its
+      # own, and npm publishes under the run's identity.
       - uses: changesets/action@v1
+        id: changesets
         with:
           version: pnpm version-packages
           publish: pnpm release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          # setup-node's registry-url writes _authToken=${NODE_AUTH_TOKEN} into the
-          # .npmrc it activates via NPM_CONFIG_USERCONFIG, so the token must be
-          # exposed under this name or npm publishes with a placeholder (E404).
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      # What the registry recorded about each version: that it was published
+      # under a run's identity, and built from this repository by this workflow.
+      # By now the versions are published: a failure here does not take them
+      # back. The packages are published one by one, each under its own setting
+      # at the registry, so some can be out although the step above failed:
+      # those are checked too (`!cancelled()`).
+      - name: Published versions carry provenance
+        if: ${{ !cancelled() && steps.changesets.outputs.published == 'true' }}
+        env:
+          PUBLISHED_PACKAGES: ${{ steps.changesets.outputs.publishedPackages }}
+        run: node scripts/check-published-provenance.mjs
+
+      # When the registry does not accept a run's identity, npm goes on with the
+      # placeholder credential the setup step left, and the publish fails with
+      # "404 Not Found". The reason is only in npm's own log files. Show their
+      # lines about the identity when the job fails, each log under the command
+      # it belongs to, so that a wrong setting at the registry can be told from
+      # any other failure.
+      - name: What npm logged about the run's identity
+        if: failure()
+        run: |
+          grep -H -E " (title|oidc) " "$HOME"/.npm/_logs/*.log 2>/dev/null \
+            || echo "npm wrote no log about the run's identity."
