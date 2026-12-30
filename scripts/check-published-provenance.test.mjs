@@ -18,8 +18,8 @@ import {
   WAIT,
   parsePublished,
   provenanceFindings,
+  recordFindings,
   run,
-  versionFindings,
 } from "./check-published-provenance.mjs";
 
 const PKG = { name: "@rqml/core", version: "0.10.2" };
@@ -289,7 +289,6 @@ function registry(routes) {
       },
       deadline: WAIT.total,
       interval: WAIT.interval,
-      settle: WAIT.settle,
       fetch: async (url, init) => {
         asked.push(url);
         options.push(init);
@@ -305,103 +304,13 @@ function registry(routes) {
   };
 }
 
-test("a version is waited for until the registry lists it", async () => {
-  const r = registry({
-    [VERSION_URL]: (n) => (n >= 9 ? ok(MANIFEST) : notFound),
-    [ATTESTATIONS_URL]: () => ok(attestations()),
-  });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, r.clock), []);
-  assert.equal(r.count(VERSION_URL), 9);
-  assert.equal(r.count(ATTESTATIONS_URL), 1);
-  assert.equal(r.time, 8 * WAIT.interval);
-  // Every request can end by itself: none waits on the registry for ever.
-  for (const init of r.options) {
-    assert.ok(init.signal instanceof AbortSignal);
-    assert.equal(init.headers.accept, "application/json");
-  }
-});
-
-test("a request that fails is tried again", async () => {
-  const r = registry({
-    [VERSION_URL]: (n) => (n <= 2 ? new Error("network") : ok(MANIFEST)),
-    [ATTESTATIONS_URL]: () => ok(attestations()),
-  });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, r.clock), []);
-  assert.equal(r.count(VERSION_URL), 3);
-});
-
-test("a version the registry never lists is a failure, found at the deadline", async () => {
-  const r = registry({ [VERSION_URL]: () => notFound });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, r.clock), [
-    "is not listed by the registry (the registry answered 404).",
-  ]);
-  assert.ok(r.time <= WAIT.total);
-  assert.equal(r.count(VERSION_URL), 41);
-
-  const down = registry({ [VERSION_URL]: () => new Error("network") });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, down.clock), [
-    "is not listed by the registry (network).",
-  ]);
-});
-
-test("a record that is not complete when the version is first listed is asked for again", async () => {
-  // The entry first without its attestations, then with them.
-  const late = registry({
-    [VERSION_URL]: (n) => ok(n >= 3 ? MANIFEST : { ...MANIFEST, dist: { tarball: "x" } }),
-    [ATTESTATIONS_URL]: () => ok(attestations()),
-  });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, late.clock), []);
-  assert.equal(late.count(VERSION_URL), 3);
-
-  // The attestations document not there at the first request, or not yet whole.
-  const missing = registry({
-    [VERSION_URL]: () => ok(MANIFEST),
-    [ATTESTATIONS_URL]: (n) =>
-      n === 1 ? notFound : n === 2 ? ok({ attestations: [] }) : ok(attestations()),
-  });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, missing.clock), []);
-  assert.equal(missing.count(ATTESTATIONS_URL), 3);
-  assert.equal(missing.time, 2 * WAIT.interval);
-});
-
-test("a record that stays wrong is a failure a minute after the version was listed, not at the deadline", async () => {
-  const r = registry({
-    [VERSION_URL]: (n) => (n >= 3 ? ok(BY_TOKEN) : notFound),
-    [ATTESTATIONS_URL]: () => ok(attestations({ path: ".github/workflows/ci.yml" })),
-  });
-  const findings = await versionFindings(PKG, EXPECTED, r.clock);
-  assert.equal(findings.length, 2);
-  assert.ok(findings[0].includes("no trusted publisher"));
-  assert.ok(findings[1].includes("ci.yml"));
-  // Listed at the third request; asked about for one more minute.
-  assert.equal(r.time, 2 * WAIT.interval + WAIT.settle);
-
-  const unfetched = registry({
-    [VERSION_URL]: () => ok(MANIFEST),
-    [ATTESTATIONS_URL]: () => notFound,
-  });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, unfetched.clock), [
-    "names attestations that could not be fetched (the registry answered 404).",
-  ]);
-  assert.equal(unfetched.time, WAIT.settle);
-});
-
-test("the statement is asked for at the registry only, whatever the entry says", async () => {
-  const elsewhere = "https://example.invalid/-/npm/v1/attestations/@rqml%2fcore@0.10.2";
-  const r = registry({
-    [VERSION_URL]: () => ok({ ...MANIFEST, dist: { attestations: { url: elsewhere } } }),
-    [elsewhere]: () => ok(attestations()),
-  });
-  assert.deepEqual(await versionFindings(PKG, EXPECTED, r.clock), [
-    `names its attestations at ${elsewhere}, which is not the registry.`,
-  ]);
-  assert.equal(r.count(elsewhere), 0);
-  assert.ok(r.asked.every((url) => url === VERSION_URL));
-});
-
-/** Run the whole check against a registry of the test; returns the code and the lines. */
+/**
+ * Run the whole check against a registry of the test. Returns the exit code,
+ * the lines printed (`out`, each with the time it was printed at in `outAt`),
+ * the error lines and the registry.
+ */
 async function check({ json, words = [], routes }) {
-  const out = [];
+  const outAt = [];
   const err = [];
   const r = registry(routes ?? {});
   const code = await run({
@@ -409,10 +318,10 @@ async function check({ json, words = [], routes }) {
     words,
     expected: EXPECTED,
     clock: r.clock,
-    print: (line) => out.push(line),
+    print: (line) => outAt.push({ line, time: r.time }),
     printError: (line) => err.push(line),
   });
-  return { code, out, err, registry: r };
+  return { code, out: outAt.map((o) => o.line), outAt, err, registry: r };
 }
 
 const CLI = { name: "@rqml/cli", version: "0.12.2" };
@@ -425,19 +334,179 @@ const CLI_MANIFEST = {
   version: CLI.version,
   dist: { attestations: { url: CLI_ATTESTATIONS } },
 };
+const cliAttestations = () => attestations({ subject: "pkg:npm/%40rqml/cli@0.12.2" });
+const ONE = JSON.stringify([PKG]);
 const BOTH = JSON.stringify([PKG, CLI]);
+/** A registry's answers for a version whose record is right from the first request. */
+const CORE_RIGHT = {
+  [VERSION_URL]: () => ok(MANIFEST),
+  [ATTESTATIONS_URL]: () => ok(attestations()),
+};
+const CLI_RIGHT = {
+  [CLI_URL]: () => ok(CLI_MANIFEST),
+  [CLI_ATTESTATIONS]: () => ok(cliAttestations()),
+};
+/** How many rounds fit before the time is up: one at the start, one after every interval. */
+const ROUNDS = WAIT.total / WAIT.interval + 1;
 
-test("every published version right: the check passes and says so for each", async () => {
+test("one ask says what the registry answers now, and does not wait", async () => {
+  const right = registry(CORE_RIGHT);
+  assert.deepEqual(await recordFindings(PKG, EXPECTED, right.clock.fetch), []);
+  assert.deepEqual(right.asked, [VERSION_URL, ATTESTATIONS_URL]);
+  // Every request can end by itself: none waits on the registry for ever.
+  for (const init of right.options) {
+    assert.ok(init.signal instanceof AbortSignal);
+    assert.equal(init.headers.accept, "application/json");
+  }
+
+  const unlisted = registry({ [VERSION_URL]: () => notFound });
+  assert.deepEqual(await recordFindings(PKG, EXPECTED, unlisted.clock.fetch), [
+    "is not listed by the registry (the registry answered 404).",
+  ]);
+  assert.deepEqual(unlisted.asked, [VERSION_URL]);
+
+  const down = registry({ [VERSION_URL]: () => new Error("network") });
+  assert.deepEqual(await recordFindings(PKG, EXPECTED, down.clock.fetch), [
+    "is not listed by the registry (network).",
+  ]);
+
+  const unfetched = registry({
+    [VERSION_URL]: () => ok(MANIFEST),
+    [ATTESTATIONS_URL]: () => notFound,
+  });
+  assert.deepEqual(await recordFindings(PKG, EXPECTED, unfetched.clock.fetch), [
+    "names attestations that could not be fetched (the registry answered 404).",
+  ]);
+  for (const r of [right, unlisted, down, unfetched]) assert.equal(r.time, 0);
+});
+
+test("the statement is asked for at the registry only, whatever the entry says", async () => {
+  const elsewhere = "https://example.invalid/-/npm/v1/attestations/@rqml%2fcore@0.10.2";
+  const r = registry({
+    [VERSION_URL]: () => ok({ ...MANIFEST, dist: { attestations: { url: elsewhere } } }),
+    [elsewhere]: () => ok(attestations()),
+  });
+  assert.deepEqual(await recordFindings(PKG, EXPECTED, r.clock.fetch), [
+    `names its attestations at ${elsewhere}, which is not the registry.`,
+  ]);
+  assert.equal(r.count(elsewhere), 0);
+  assert.deepEqual(r.asked, [VERSION_URL]);
+});
+
+test("a version is waited for until the registry lists it", async () => {
   const result = await check({
-    json: BOTH,
+    json: ONE,
     routes: {
-      [VERSION_URL]: () => ok(MANIFEST),
+      [VERSION_URL]: (n) => (n >= 9 ? ok(MANIFEST) : notFound),
       [ATTESTATIONS_URL]: () => ok(attestations()),
-      [CLI_URL]: () => ok(CLI_MANIFEST),
-      [CLI_ATTESTATIONS]: () =>
-        ok(attestations({ subject: "pkg:npm/%40rqml/cli@0.12.2" })),
     },
   });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.err, []);
+  assert.equal(result.registry.count(VERSION_URL), 9);
+  assert.equal(result.registry.count(ATTESTATIONS_URL), 1);
+  assert.equal(result.registry.time, 8 * WAIT.interval);
+});
+
+test("a request that fails is tried again in the next round", async () => {
+  const result = await check({
+    json: ONE,
+    routes: {
+      [VERSION_URL]: (n) => (n <= 2 ? new Error("network") : ok(MANIFEST)),
+      [ATTESTATIONS_URL]: (n) => (n === 1 ? new Error("network") : ok(attestations())),
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.equal(result.registry.count(VERSION_URL), 4);
+  assert.equal(result.registry.count(ATTESTATIONS_URL), 2);
+});
+
+test("a version the registry never lists is a failure, found when the time is up", async () => {
+  const result = await check({ json: ONE, routes: { [VERSION_URL]: () => notFound } });
+  assert.equal(result.code, 1);
+  assert.deepEqual(result.out, []);
+  assert.equal(result.err.length, 2);
+  assert.equal(
+    result.err[0],
+    "✗ @rqml/core@0.10.2 is not listed by the registry (the registry answered 404).",
+  );
+  assert.ok(result.err[1].startsWith("The registry was asked for 600 seconds."));
+  assert.ok(result.err[1].includes("stays published"));
+  assert.equal(result.registry.time, WAIT.total);
+  assert.equal(result.registry.count(VERSION_URL), ROUNDS);
+});
+
+test("attestations served later than the version is listed are waited for (the release of 2026-12-30)", async () => {
+  // As the registry answered then: one version listed after a minute and a
+  // half, its attestations not served for more than a minute after that; the
+  // other version listed only after five minutes.
+  const result = await check({
+    json: JSON.stringify([CLI, PKG]),
+    routes: {
+      [CLI_URL]: (n) => (n >= 7 ? ok(CLI_MANIFEST) : notFound),
+      [CLI_ATTESTATIONS]: (n) => (n >= 7 ? ok(cliAttestations()) : notFound),
+      [VERSION_URL]: (n) => (n >= 21 ? ok(MANIFEST) : notFound),
+      [ATTESTATIONS_URL]: () => ok(attestations()),
+    },
+  });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.err, []);
+  assert.deepEqual(
+    result.outAt.map((o) => [o.line.split(":")[0], o.time]),
+    [
+      // Listed at 90 seconds, right at 180: six rounds without its attestations.
+      ["✓ @rqml/cli@0.12.2", 12 * WAIT.interval],
+      ["✓ @rqml/core@0.10.2", 20 * WAIT.interval],
+    ],
+  );
+});
+
+test("a record that is not complete when the version is first listed is asked for again", async () => {
+  // The entry first without its attestations, then with them.
+  const late = await check({
+    json: ONE,
+    routes: {
+      [VERSION_URL]: (n) =>
+        ok(n >= 3 ? MANIFEST : { ...MANIFEST, dist: { tarball: "x" } }),
+      [ATTESTATIONS_URL]: () => ok(attestations()),
+    },
+  });
+  assert.equal(late.code, 0);
+  assert.equal(late.registry.count(VERSION_URL), 3);
+
+  // The attestations document not yet whole, and the publisher named later.
+  const growing = await check({
+    json: ONE,
+    routes: {
+      [VERSION_URL]: (n) => ok(n >= 5 ? MANIFEST : BY_TOKEN),
+      [ATTESTATIONS_URL]: (n) => ok(n >= 3 ? attestations() : { attestations: [] }),
+    },
+  });
+  assert.equal(growing.code, 0);
+  assert.equal(growing.registry.time, 4 * WAIT.interval);
+});
+
+test("a record that stays wrong is a failure when the time is up, as the last round found it", async () => {
+  const result = await check({
+    json: ONE,
+    routes: {
+      [VERSION_URL]: (n) => (n >= 3 ? ok(BY_TOKEN) : notFound),
+      [ATTESTATIONS_URL]: () => ok(attestations({ path: ".github/workflows/ci.yml" })),
+    },
+  });
+  assert.equal(result.code, 1);
+  assert.equal(result.registry.time, WAIT.total);
+  assert.equal(result.registry.count(VERSION_URL), ROUNDS);
+  // What the first rounds found (not listed) is not what is reported.
+  assert.equal(result.err.length, 3);
+  assert.ok(result.err[0].startsWith("✗ @rqml/core@0.10.2 was not published under"));
+  assert.ok(result.err[1].startsWith("✗ @rqml/core@0.10.2 was built by the workflow"));
+  assert.ok(result.err[1].includes("ci.yml"));
+  assert.ok(result.err[2].startsWith("The registry was asked for 600 seconds."));
+});
+
+test("every published version right: the check passes in the first round and says so for each", async () => {
+  const result = await check({ json: BOTH, routes: { ...CORE_RIGHT, ...CLI_RIGHT } });
   assert.equal(result.code, 0);
   assert.deepEqual(result.err, []);
   assert.equal(result.out.length, 2);
@@ -445,22 +514,27 @@ test("every published version right: the check passes and says so for each", asy
     result.out[0].startsWith("✓ @rqml/core@0.10.2: published under a run's identity"),
   );
   assert.ok(result.out[1].startsWith("✓ @rqml/cli@0.12.2: "));
+  assert.equal(result.registry.time, 0);
+  assert.equal(result.registry.asked.length, 4);
 });
 
-test("one version wrong among several fails the check, and the others are still checked", async () => {
+test("one version wrong among several fails the check; the others are reported at once and not asked about again", async () => {
   const result = await check({
     json: BOTH,
     routes: {
       [VERSION_URL]: () => ok(BY_TOKEN),
       [ATTESTATIONS_URL]: () => ok(attestations()),
-      [CLI_URL]: () => ok(CLI_MANIFEST),
-      [CLI_ATTESTATIONS]: () =>
-        ok(attestations({ subject: "pkg:npm/%40rqml/cli@0.12.2" })),
+      ...CLI_RIGHT,
     },
   });
   assert.equal(result.code, 1);
-  assert.equal(result.out.length, 1);
-  assert.ok(result.out[0].startsWith("✓ @rqml/cli@0.12.2: "));
+  assert.deepEqual(
+    result.outAt.map((o) => [o.line.split(":")[0], o.time]),
+    [["✓ @rqml/cli@0.12.2", 0]],
+  );
+  assert.equal(result.registry.count(CLI_URL), 1);
+  assert.equal(result.registry.count(CLI_ATTESTATIONS), 1);
+  assert.equal(result.registry.count(VERSION_URL), ROUNDS);
   assert.equal(result.err.length, 2);
   assert.ok(
     result.err[0].startsWith(
@@ -470,21 +544,19 @@ test("one version wrong among several fails the check, and the others are still 
   assert.ok(result.err[1].includes("stays published"));
 });
 
-test("a version never listed fails the check, and the versions after it get their one request", async () => {
+test("a version never listed fails the check and does not keep the versions after it waiting", async () => {
   const result = await check({
     json: BOTH,
-    routes: {
-      [VERSION_URL]: () => notFound,
-      [CLI_URL]: () => ok(CLI_MANIFEST),
-      [CLI_ATTESTATIONS]: () =>
-        ok(attestations({ subject: "pkg:npm/%40rqml/cli@0.12.2" })),
-    },
+    routes: { [VERSION_URL]: () => notFound, ...CLI_RIGHT },
   });
   assert.equal(result.code, 1);
   assert.ok(
     result.err[0].startsWith("✗ @rqml/core@0.10.2 is not listed by the registry"),
   );
-  assert.ok(result.out[0].startsWith("✓ @rqml/cli@0.12.2: "));
+  assert.deepEqual(
+    result.outAt.map((o) => [o.line.split(":")[0], o.time]),
+    [["✓ @rqml/cli@0.12.2", 0]],
+  );
   assert.equal(result.registry.count(CLI_URL), 1);
 });
 

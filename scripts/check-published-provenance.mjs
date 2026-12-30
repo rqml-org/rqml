@@ -1,6 +1,6 @@
 /**
  * What the registry recorded about a release — CRIT-RELEASE-PROVENANCE of
- * REQ-RELEASE-NO-STORED-CREDENTIAL (ADR-0022, ADR-0023).
+ * REQ-RELEASE-NO-STORED-CREDENTIAL (ADR-0022, ADR-0023, ADR-0024).
  *
  * For each version a release published, this asks the registry two things:
  *
@@ -17,10 +17,12 @@
  * them back, it says what the registry's record lacks. It can also be run by
  * hand: `node scripts/check-published-provenance.mjs @rqml/core@0.10.2 …`.
  *
- * The registry lists a new version some minutes after the publish (two to four
- * were seen), so each version is waited for, ten minutes at most for all. A
- * version that is listed but whose record is not right yet is asked about
- * again for a minute before that counts.
+ * The registry lists a new version some minutes after the publish (two to five
+ * were seen), and it can serve a version's attestations later than it lists the
+ * version (more than a minute later was seen). How long either takes cannot be
+ * known here. So the registry is asked about all the versions in rounds, until
+ * the record of each one is right or ten minutes are up. Only what is still
+ * wrong then is a failure.
  *
  * It does not verify the statement's signature. The registry does when it
  * accepts the publish, and `npm audit signatures` does for anyone who installs.
@@ -34,8 +36,8 @@ const PROVENANCE = "https://slsa.dev/provenance/v1";
 const NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
-/** How long all versions together are waited for, how often the registry is asked, and how long a listed version's record may still settle. */
-export const WAIT = { total: 10 * 60 * 1000, interval: 15 * 1000, settle: 60 * 1000 };
+/** How long the registry is asked about the versions, and how long it is left alone between two rounds. */
+export const WAIT = { total: 10 * 60 * 1000, interval: 15 * 1000 };
 const REQUEST_TIMEOUT = 20 * 1000;
 
 /** Read the versions to check, from the release action's JSON or from `name@version` words. */
@@ -158,34 +160,30 @@ async function listedFindings(pkg, manifest, expected, fetch) {
 }
 
 /**
- * What is wrong with the registry's record of one version, asked again until
- * nothing is or the time is up. `clock` gives `fetch`, `now`, `sleep`, the
- * `deadline` for all versions (a time as `now()` gives it), the `interval`
- * between requests, and `settle`: how long after the registry first lists the
- * version its record may still change.
+ * What is wrong with the registry's record of one version, as the registry
+ * answers now. Asks once for the version's entry and, when the entry names
+ * attestations, once for those.
  */
-export async function versionFindings(pkg, expected, clock) {
+export async function recordFindings(pkg, expected, fetch) {
   const url = `${REGISTRY}/${pkg.name.replace("/", "%2f")}/${pkg.version}`;
-  let settled;
-  for (;;) {
-    let findings;
-    const answer = await ask(url, clock.fetch);
-    if (answer.value === undefined) {
-      findings = [`is not listed by the registry (${answer.reason}).`];
-    } else {
-      settled ??= Math.min(clock.deadline, clock.now() + clock.settle);
-      findings = await listedFindings(pkg, answer.value, expected, clock.fetch);
-      if (findings.length === 0) return [];
-    }
-    if (clock.now() + clock.interval > (settled ?? clock.deadline)) return findings;
-    await clock.sleep(clock.interval);
+  const answer = await ask(url, fetch);
+  if (answer.value === undefined) {
+    return [`is not listed by the registry (${answer.reason}).`];
   }
+  return listedFindings(pkg, answer.value, expected, fetch);
 }
 
 /**
  * Check every published version and report through `print` and `printError`.
  * Returns the exit code: 0 only when at least one version was named and the
  * registry's record of every one is right.
+ *
+ * `clock` gives `fetch`, `now`, `sleep`, the `deadline` (a time as `now()`
+ * gives it) and the `interval` between two rounds. In each round the registry
+ * is asked about every version whose record was not right in the round
+ * before. A version is reported as right in the round that finds it so. What
+ * a version lacks is reported only when the time is up, as the last round
+ * found it.
  */
 export async function run({ json, words, expected, clock, print, printError }) {
   let published;
@@ -203,22 +201,32 @@ export async function run({ json, words, expected, clock, print, printError }) {
     return 1;
   }
 
-  const failures = [];
-  for (const pkg of published) {
-    const label = `${pkg.name}@${pkg.version}`;
-    const findings = await versionFindings(pkg, expected, clock);
-    for (const f of findings) failures.push(`${label} ${f}`);
-    if (findings.length === 0) {
+  const started = clock.now();
+  const label = (pkg) => `${pkg.name}@${pkg.version}`;
+  /** The versions whose record is not right yet, each with what the last round found. */
+  const open = new Map(published.map((pkg) => [pkg, []]));
+  for (;;) {
+    for (const pkg of [...open.keys()]) {
+      const findings = await recordFindings(pkg, expected, clock.fetch);
+      if (findings.length > 0) {
+        open.set(pkg, findings);
+        continue;
+      }
+      open.delete(pkg);
       print(
-        `✓ ${label}: published under a run's identity, built from ${expected.repository} by ${expected.workflow}, by the registry's record`,
+        `✓ ${label(pkg)}: published under a run's identity, built from ${expected.repository} by ${expected.workflow}, by the registry's record`,
       );
     }
+    if (open.size === 0) return 0;
+    if (clock.now() + clock.interval > clock.deadline) break;
+    await clock.sleep(clock.interval);
   }
-  if (failures.length === 0) return 0;
 
-  for (const f of failures) printError(`✗ ${f}`);
+  for (const [pkg, findings] of open) {
+    for (const f of findings) printError(`✗ ${label(pkg)} ${f}`);
+  }
   printError(
-    "A version the registry lists stays published; this check does not take it back. What failed is the registry's record of who published it and where it was built.",
+    `The registry was asked for ${Math.round((clock.now() - started) / 1000)} seconds. A version it lists stays published; this check does not take it back. What failed is the registry's record of who published it and where it was built.`,
   );
   return 1;
 }
@@ -234,7 +242,6 @@ async function main() {
       sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
       deadline: Date.now() + WAIT.total,
       interval: WAIT.interval,
-      settle: WAIT.settle,
     },
     print: (line) => console.log(line),
     printError: (line) => console.error(line),
