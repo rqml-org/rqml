@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SKELETON_KINDS } from "@rqml/core";
+import { validate } from "@rqml/core/validate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runApprove } from "../src/commands/approve.js";
 import { runCheck } from "../src/commands/check.js";
@@ -32,6 +33,59 @@ const SPEC = `<?xml version="1.0" encoding="UTF-8"?>
     </edge>
   </trace>
 </rqml>`;
+
+/**
+ * A valid spec in which a commented-out copy of a draft requirement's opening
+ * tag stands before the declared requirement (REQ-CORE-SETSTATUS-DECLARED).
+ */
+const GREET_TAG = '<req id="REQ-GREET" type="FR" title="Greets" status="draft">';
+const GREET_SPEC = `<?xml version="1.0" encoding="UTF-8"?>
+<rqml xmlns="https://rqml.org/schema/2.2.0" version="2.2.0" docId="CLITEST-2" status="draft">
+  <meta><title>t</title><system>s</system></meta>
+  <requirements>
+    <!-- An older wording, kept for reference:
+    <req id="REQ-GREET" type="FR" title="Greets" status="deprecated">
+      <statement>The system SHOULD greet.</statement>
+    </req>
+    -->
+    ${GREET_TAG}
+      <statement>The system SHALL greet the user by name.</statement>
+      <acceptance>
+        <criterion id="CRIT-GREET-1">
+          <given>A user named Ann</given>
+          <when>The program starts</when>
+          <then>It prints a greeting.</then>
+        </criterion>
+      </acceptance>
+    </req>
+  </requirements>
+</rqml>
+`;
+
+/** Run a command with what it writes to stdout and stderr captured. */
+async function captured(
+  run: () => Promise<number>,
+): Promise<{ code: number; out: string; err: string }> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const origOut = process.stdout.write.bind(process.stdout);
+  const origErr = process.stderr.write.bind(process.stderr);
+  process.stdout.write = ((s: string | Uint8Array) => {
+    out.push(String(s));
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((s: string | Uint8Array) => {
+    err.push(String(s));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const code = await run();
+    return { code, out: out.join(""), err: err.join("") };
+  } finally {
+    process.stdout.write = origOut;
+    process.stderr.write = origErr;
+  }
+}
 
 describe("loop commands", () => {
   let dir: string;
@@ -310,6 +364,75 @@ describe("loop commands", () => {
     const before = readFileSync(join(dir, "requirements.rqml"), "utf8");
     expect(await runApprove(["REQ-NOPE", "--base-dir", dir])).toBe(EXIT.VALIDATION);
     expect(readFileSync(join(dir, "requirements.rqml"), "utf8")).toBe(before);
+  });
+
+  it("approve changes the declared requirement, not a commented-out copy (CRIT-APPROVE-NO-FALSE-REPORT)", async () => {
+    const path = join(dir, "requirements.rqml");
+    writeFileSync(path, GREET_SPEC);
+    expect(validate(GREET_SPEC).valid).toBe(true);
+
+    const approve = await captured(() => runApprove(["REQ-GREET", "--base-dir", dir]));
+    expect(approve.code).toBe(EXIT.OK);
+    // The previous status is the declared one, not the copy's "deprecated".
+    expect(approve.out).toContain("REQ-GREET: draft → approved");
+
+    // The declared tag changed; the comment is as it was.
+    expect(readFileSync(path, "utf8")).toBe(
+      GREET_SPEC.replace(GREET_TAG, GREET_TAG.replace('"draft"', '"approved"')),
+    );
+    const show = await captured(() => runShow(["REQ-GREET", "--base-dir", dir]));
+    expect(show.code).toBe(EXIT.OK);
+    expect(show.out).toContain("status: approved");
+  });
+
+  it("approve --json reports the previous status the document declared", async () => {
+    writeFileSync(join(dir, "requirements.rqml"), GREET_SPEC);
+    const approve = await captured(() =>
+      runApprove(["REQ-GREET", "--json", "--base-dir", dir]),
+    );
+    expect(approve.code).toBe(EXIT.OK);
+    expect(JSON.parse(approve.out)).toEqual({
+      ok: true,
+      id: "REQ-GREET",
+      status: "approved",
+      previousStatus: "draft",
+    });
+  });
+
+  it("approve refuses an acceptance criterion and leaves the spec as it was (CRIT-APPROVE-KEEPS-VALID)", async () => {
+    const path = join(dir, "requirements.rqml");
+    writeFileSync(path, GREET_SPEC);
+
+    const approve = await captured(() => runApprove(["CRIT-GREET-1", "--base-dir", dir]));
+    expect(approve.code).not.toBe(EXIT.OK);
+    expect(approve.code).toBe(EXIT.VALIDATION);
+    expect(approve.err).toContain("carries no lifecycle status");
+    expect(approve.out).toBe("");
+
+    const after = readFileSync(path, "utf8");
+    expect(after).toBe(GREET_SPEC);
+    expect(validate(after).valid).toBe(true);
+  });
+
+  it("approve writes nothing when its result does not validate (REQ-CORE-SETSTATUS-DECLARED)", async () => {
+    // Parses, but the schema requires a title on a requirement.
+    const invalid = GREET_SPEC.replace(
+      GREET_TAG,
+      GREET_TAG.replace(' title="Greets"', ""),
+    );
+    expect(validate(invalid).valid).toBe(false);
+    const path = join(dir, "requirements.rqml");
+    writeFileSync(path, invalid);
+
+    const approve = await captured(() => runApprove(["REQ-GREET", "--base-dir", dir]));
+    expect(approve.code).toBe(EXIT.VALIDATION);
+    expect(approve.err).toContain(
+      "the result does not validate against the schema; nothing written",
+    );
+    // The findings are printed, as the link command prints them; no success is.
+    expect(approve.out).toContain("The attribute 'title' is required but missing");
+    expect(approve.out).not.toContain("✓");
+    expect(readFileSync(path, "utf8")).toBe(invalid);
   });
 
   it("gate blocks non-approved implementation and clears once approved (REQ-ENFORCE-APPROVAL-GATE)", async () => {

@@ -1757,6 +1757,73 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CORE-SETSTATUS-DECLARED" type="FR" title="A status change lands on the declared artifact or is refused" status="approved" priority="must" appliesTo="core cli mcp">
+        <statement>
+          The status-transition edit SHALL change the status attribute of the
+          element that the parsed document declares under the given identifier,
+          and no other byte. Text that the parser does not read as a declared
+          element — the content of an XML comment, of a CDATA section, or of a
+          processing instruction — SHALL never be taken for that element,
+          wherever in the document it stands. The edit SHALL find the element
+          in every well-formed spelling of its opening tag, including
+          single-quoted attribute values and a ">" character inside an
+          attribute value. Before it reports success the edit SHALL read its
+          result back and confirm that the named artifact carries the requested
+          status and that the parsed document differs from the one before in
+          that status alone; where it cannot confirm this it SHALL reject the
+          edit. The approve operation, on the CLI and MCP surfaces, SHALL write
+          a result only if that result validates against the schema, as the
+          link operation does; on a rejected edit or an invalid result it SHALL
+          write nothing and report failure. The previous status an operation
+          reports SHALL be the one the parsed document declared.
+        </statement>
+        <rationale>
+          REQ-CORE-SETSTATUS already demands that only the named artifact's
+          status changes, but its one acceptance check puts nothing in the way
+          of finding the element, and release 0.12.0 finds it by a pattern over
+          the raw text. Three faults follow. A commented-out copy of a
+          requirement that stands before the declared one takes the change:
+          the tool reports "deprecated → approved" and exits 0 while the
+          declared requirement stays draft, and a copy quoted in a CDATA
+          section does the same and alters another element's text. A valid
+          document that writes the tag with single quotes, or with a ">"
+          inside an attribute value, is refused. And naming an acceptance
+          criterion writes a status attribute the schema does not allow, is
+          reported as success, and leaves a file that no longer validates.
+          Re-parsing and integrity checking see none of this, because a
+          comment is invisible to both and neither consults the schema. An
+          approval that is reported and did not happen is the worst error a
+          tool for recorded decisions can make; reading the result back is a
+          deterministic check that makes it unreportable (GOAL-ENFORCEMENT).
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-SETSTATUS-NOT-A-DECLARATION">
+            <given>A spec in which a copy of a draft requirement's opening tag, with the same id and status="deprecated", stands before the declared requirement — once inside an XML comment, once inside a CDATA section in another element's text, once inside a processing instruction</given>
+            <when>In each case the requirement's status is transitioned to approved</when>
+            <then>In each case the declared requirement's status attribute becomes approved, the reported previous status is draft, and every other byte of the document is identical.</then>
+          </criterion>
+          <criterion id="CRIT-SETSTATUS-ANY-SPELLING">
+            <given>A valid spec whose draft requirement's opening tag is written with single-quoted attribute values, and one whose opening tag carries a ">" inside an attribute value that stands before the id</given>
+            <when>In each case the requirement's status is transitioned to approved</when>
+            <then>In each case only the value of that requirement's status attribute changes, its quoting is kept, and the document revalidates.</then>
+          </criterion>
+          <criterion id="CRIT-SETSTATUS-READ-BACK">
+            <given>Every document on which the status-transition edit reports success</given>
+            <when>The returned text is parsed</when>
+            <then>The named artifact carries the requested status, and the returned text differs from the input inside that one attribute only.</then>
+          </criterion>
+          <criterion id="CRIT-APPROVE-NO-FALSE-REPORT">
+            <given>A valid spec with a commented-out copy of a draft requirement standing before the declared one</given>
+            <when>Approve is invoked for that requirement on the CLI and through the MCP tool</when>
+            <then>Each reports draft → approved, and a following show of the requirement reports approved.</then>
+          </criterion>
+          <criterion id="CRIT-APPROVE-KEEPS-VALID">
+            <given>A valid spec and the id of an acceptance criterion, an element that carries no lifecycle status</given>
+            <when>Approve is invoked with that id on the CLI and through the MCP tool</when>
+            <then>Each reports failure with the reason, the CLI exits non-zero, and the spec file is byte-identical and still validates.</then>
+          </criterion>
+        </acceptance>
+      </req>
       <req id="REQ-CORE-APPROVAL-VERDICT" type="FR" title="Non-approved-implementation verdict" status="approved" priority="should" appliesTo="core">
         <statement>
           @rqml/core SHALL expose a deterministic verdict that identifies
@@ -3287,6 +3354,15 @@
     <edge id="E-VER-CORE-DECLARED-STRICTNESS" type="verifiedBy" from="REQ-CORE-DECLARED-STRICTNESS" to="packages/core/test/strictness.test.ts" toKind="test" toTitle="Declared level tests" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CHECK-DECLARED-LEVEL" type="verifiedBy" from="REQ-CHECK-DECLARED-LEVEL" to="packages/cli/test/declared-strictness.test.ts" toKind="test" toTitle="A plain rqml check runs at the declared level" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CHECK-DECLARED-LEVEL-MCP" type="verifiedBy" from="REQ-CHECK-DECLARED-LEVEL" to="packages/mcp/test/check-parity.test.ts" toKind="test" toTitle="rqml_check runs at the declared level" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-SETSTATUS-DECLARED-CORE-SETSTATUS" type="refines" from="REQ-CORE-SETSTATUS-DECLARED" to="REQ-CORE-SETSTATUS" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-SETSTATUS-DECLARED-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CORE-SETSTATUS-DECLARED" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-SETSTATUS-DECLARED" type="implements" from="packages/core/src/edit/status.ts" fromKind="code" fromTitle="setStatus: find the declared element, read the result back" to="REQ-CORE-SETSTATUS-DECLARED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-SETSTATUS-DECLARED-SCAN" type="implements" from="packages/core/src/edit/markup.ts" fromKind="code" fromTitle="One scan of the markup" to="REQ-CORE-SETSTATUS-DECLARED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-SETSTATUS-DECLARED-CLI" type="implements" from="packages/cli/src/commands/approve.ts" fromKind="code" fromTitle="rqml approve writes only a validated result" to="REQ-CORE-SETSTATUS-DECLARED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-SETSTATUS-DECLARED-MCP" type="implements" from="packages/mcp/src/tools.ts" fromKind="code" fromTitle="rqml_approve writes only a validated result" to="REQ-CORE-SETSTATUS-DECLARED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-SETSTATUS-DECLARED" type="verifiedBy" from="REQ-CORE-SETSTATUS-DECLARED" to="packages/core/test/status.test.ts" toKind="test" toTitle="The status change lands on the declared element" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-SETSTATUS-DECLARED-CLI" type="verifiedBy" from="REQ-CORE-SETSTATUS-DECLARED" to="packages/cli/test/commands.test.ts" toKind="test" toTitle="rqml approve reports only what happened" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-SETSTATUS-DECLARED-MCP" type="verifiedBy" from="REQ-CORE-SETSTATUS-DECLARED" to="packages/mcp/test/tools.test.ts" toKind="test" toTitle="rqml_approve reports only what happened" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->

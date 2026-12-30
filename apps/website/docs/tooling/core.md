@@ -55,7 +55,11 @@ ESM, TypeScript types included, Node 18+.
   deterministic edge-id derivation and integrity checking of the result;
   `updateTraceEdge()` repoints an existing edge's external locator in place
   under the same guarantees; `setStatus()` transitions an artifact's lifecycle
-  status (e.g. draft → approved) as the same kind of safe textual edit.
+  status (e.g. draft → approved) as the same kind of safe textual edit. It
+  changes the element the parsed document declares under the id, never a copy
+  in a comment, a CDATA section or a processing instruction, and returns
+  success only after it has read its result back: the parsed result must differ
+  from the parsed input in that one status alone.
 - **Skeletons** — `skeleton()` emits schema-valid snippets for `req`, `edge`,
   `testCase`, and `stateMachine`.
 - **Project / export** — a document outline and a Markdown serializer
