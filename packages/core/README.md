@@ -24,6 +24,10 @@ reuses, so there is one implementation of how RQML is parsed and checked
   in `AGENTS.md`.
 - **Edit** — `appendTraceEdge`/`updateTraceEdge` record trace links and
   `setStatus` transitions a requirement's status, all as safe textual edits.
+  `addElement`/`replaceElement`/`removeElement`/`elementText` edit any one
+  element by its identifier, and `addRequirement`/`reviseRequirement`/`addPackage`
+  take a requirement or a package as data. Every edit is read back before it is
+  returned and is refused where it would break an identifier or a trace link.
 - **Export** — document outline + Markdown (`buildOutline`/`outlineToMarkdown`,
   `projectOutline` to scope), and the **traceability matrix** (`buildMatrix`):
   one row per requirement with status, goals, code, tests, and coverage.

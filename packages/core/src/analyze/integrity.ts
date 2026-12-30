@@ -165,6 +165,9 @@ function walk(
 ): void {
   for (const [key, value] of Object.entries(node)) {
     if (key.startsWith(ATTR_PREFIX) || key === "#text") continue;
+    // A processing instruction is no element: what its text holds, such as
+    // `<?note id="REQ-1"?>`, declares nothing and names nothing.
+    if (key.startsWith("?")) continue;
     for (const item of asArray<unknown>(value)) {
       if (!isNode(item)) continue;
       const id = attr(item, "id");

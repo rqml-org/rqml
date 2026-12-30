@@ -59,7 +59,15 @@ ESM, TypeScript types included, Node 18+.
   changes the element the parsed document declares under the id, never a copy
   in a comment, a CDATA section or a processing instruction, and returns
   success only after it has read its result back: the parsed result must differ
-  from the parsed input in that one status alone.
+  from the parsed input in that one status alone. `addElement()`,
+  `replaceElement()`, `removeElement()` and `elementText()` add, replace, remove
+  and read any one element by its identifier, the element given as text;
+  `addRequirement()`, `reviseRequirement()` and `addPackage()` take a requirement
+  or a package as data, and a revise rewrites only the parts that read
+  differently. Each of these edits is confirmed the same way before it is
+  returned, is refused where it would leave an integrity finding the document
+  did not have (a duplicate identifier, a trace edge that names nothing), and
+  changes no lifecycle status unless the request says so.
 - **Skeletons** — `skeleton()` emits schema-valid snippets for `req`, `edge`,
   `testCase`, and `stateMachine`.
 - **Project / export** — a document outline and a Markdown serializer
@@ -78,6 +86,8 @@ parse, lint, or trace never pay for it.
 import {
   parse, serialize, lint, resolveTrace, computeCoverage, detectDrift,
   impactOf, extractArtifact, appendTraceEdge, updateTraceEdge, setStatus,
+  addElement, replaceElement, removeElement, elementText,
+  addRequirement, reviseRequirement, addPackage,
   skeleton, computeBaseline, buildMatrix, projectOutline, approvalGate,
   resolveStrictness,
 } from "@rqml/core";
@@ -218,6 +228,55 @@ if (repointed.ok) {
   // existing kind/title are preserved, and repointed.previousUri holds the old URI
 }
 ```
+
+### Edit an element, or a requirement as data
+
+```ts
+import { addRequirement, reviseRequirement, elementText, replaceElement, removeElement } from "@rqml/core";
+import { validate } from "@rqml/core/validate";
+
+// A requirement as data: the typed model's requirement, without a status.
+const added = addRequirement(xmlString, {
+  package: "PKG-PAY",
+  requirement: {
+    id: "REQ-PAY-014",
+    type: "FR",
+    title: "Refund a captured payment",
+    statement: "The system SHALL refund a captured payment in full or in part.",
+    acceptance: [{ given: "A captured payment", when: "A refund is asked for", then: "The amount is returned." }],
+  },
+});
+// added.ok === false carries the reason in added.error, and no text.
+if (added.ok && validate(added.xml).valid) {
+  // added.xml is the whole document: the requirement is the last of its package,
+  // written as a draft, in the document's own indentation and line ends.
+}
+
+// Revise rewrites only the parts that read differently. Comments, markup inside
+// a text and the requirement's status stay as they are.
+const revised = reviseRequirement(xmlString, {
+  requirement: { ...requirementAsData, title: "Refund a payment" },
+});
+
+// Any element by its identifier, as text: read it, put another in its place,
+// take it out. A removal is refused while a trace edge still names the element.
+const before = elementText(xmlString, "GOAL-REFUNDS");
+const replaced = replaceElement(xmlString, {
+  id: "GOAL-REFUNDS",
+  element: '<goal id="GOAL-REFUNDS" title="Refunds without a support call" status="draft"/>',
+});
+const removed = removeElement(xmlString, { id: "E-REF-PAY-014-PAY-001" });
+```
+
+These edits do not consult the schema: validate a result before writing it, as
+with a link or a status change.
+
+An edit that cannot be confirmed is refused with its reason, never guessed at. Beyond
+an unknown identifier, a broken reference and a changed status, that covers a document
+whose document type declaration the library cannot follow, a text that holds such a
+declaration or a character that XML does not allow, and data with a character
+reference such as `&#8212;` in a text that is to be written. The library's parser
+does not resolve character references, so give the character itself.
 
 ## Guarantees
 

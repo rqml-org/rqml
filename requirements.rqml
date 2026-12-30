@@ -1883,6 +1883,245 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CORE-EDIT-ELEMENT" type="FR" title="Adding, replacing and removing one element by its identifier" status="approved" priority="must" appliesTo="core">
+        <statement>
+          @rqml/core SHALL provide edits of the document text that work on one
+          element, named by the identifier under which the parsed document
+          declares it: an add edit that puts a new element, given as text, at
+          a place the request states (directly before or directly after a
+          named element, or as the first or the last child of a named element
+          or of a named section of the document); a replace edit that puts an
+          element, given as text, in the place of the named element; and a
+          remove edit that takes the named element out with everything it
+          holds, a trace edge included. It SHALL also provide a read that
+          returns the text of the named element exactly as the document
+          writes it. Each edit SHALL be made in the text in place. The text
+          given for an element is written byte for byte. An added element
+          stands on a line of its own, with the indentation of the element it
+          is placed beside, or one indentation step of the document further
+          in than its container where the container holds no element yet; a
+          container written as a single empty tag, or with its two tags on
+          one line, is then written as an opening tag and a closing tag on
+          lines of their own. The line breaks an edit adds are the ones the
+          document ends its lines with. A removed element takes the lines it
+          stood on with it where they hold nothing else. Every other byte of
+          the document SHALL stay identical: comments, hand formatting, the
+          order of attributes and line ends.
+        </statement>
+        <rationale>
+          The engine changes a status in place (REQ-CORE-SETSTATUS) and
+          appends or repoints a trace edge (REQ-LOOP-LINK, REQ-LOOP-RELINK),
+          and nothing else. Every other change to a spec, a new requirement,
+          a reworded statement, a requirement or a link that goes, is a hand
+          edit of the XML or code that an integration writes for itself: one
+          more reader of the markup beside the parser, with its own idea of
+          where an element begins and ends. No operation removes a trace edge
+          at all. Parsing the document and serializing it again is no
+          substitute, since it drops comments and hand formatting and rewrites
+          the whole file (QGOAL-DIFF). One set of edits in the engine, named
+          by identifier and holding every other byte still, gives every
+          surface the same mechanical primitive (GOAL-REUSABLE-ENGINE). The
+          authoring operations of the CLI and MCP surfaces are a later step
+          and are built on these edits.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-EDIT-ADD">
+            <given>A valid spec with comments and hand formatting whose package holds two requirements, and the text of a third requirement</given>
+            <when>The third requirement is added once directly after the first and once as the last child of the package</when>
+            <then>In each case the result holds the given text byte for byte at that place, on a line of its own with the indentation of the requirement beside it; the parsed package holds the three requirements in that order; and every byte outside the added lines is identical.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-ADD-EMPTY">
+            <given>A valid spec whose package is written as a single empty tag, and one whose package is written as an opening and a closing tag on one line</given>
+            <when>In each case a requirement is added as the first child of the package</when>
+            <then>In each case the package is written as an opening tag, the requirement on a line of its own one indentation step further in, and a closing tag on a line of its own; the document revalidates; and every byte outside the package is identical.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REPLACE">
+            <given>A valid spec with a requirement, and the text of a requirement with the same identifier and another statement</given>
+            <when>The requirement is replaced by the given text</when>
+            <then>The text of the element is the given text byte for byte, the parsed requirement reads as the given one, and every byte outside the element is identical.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REMOVE">
+            <given>A valid spec with a requirement that no trace edge names, standing on lines of its own, and a trace edge</given>
+            <when>Each is removed by its identifier</when>
+            <then>In each case the element and the lines it stood on are gone, the parsed document no longer declares the identifier, every other byte is identical, and the document revalidates.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-PUT-BACK">
+            <given>A valid spec with a requirement</given>
+            <when>The text of the requirement is read, the requirement is replaced by another text, and it is then replaced by the text that was read</when>
+            <then>The text that was read is the element as the document writes it, from the first character of its opening tag to the last of its closing tag, and the final document is byte-identical to the first.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-LINE-ENDS">
+            <given>A valid spec whose every line ends in a carriage return and a line feed</given>
+            <when>An element whose text is a single line is added, and another element is removed</when>
+            <then>Every line of each result ends in a carriage return and a line feed.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CORE-EDIT-REQUIREMENT" type="FR" title="A requirement and a package given as data" status="approved" priority="must" appliesTo="core">
+        <statement>
+          @rqml/core SHALL accept a requirement as data, in the shape of the
+          typed model and without a status, for two edits: an add edit that
+          writes it as a new requirement, last in a named package or last
+          among the requirements that stand in no package; and a revise edit
+          that makes the requirement declared under the same identifier read
+          as the data. A new requirement SHALL be written with the status
+          draft, set out with the document's indentation step and line ends.
+          A revise SHALL rewrite only those parts of the requirement (the
+          value of an attribute, the statement, the rationale, the notes, one
+          acceptance criterion) whose content differs from the data, comparing
+          the content as the parser reads it, with every run of white space
+          taken as one space. A part that reads the same SHALL stay
+          byte-identical, with any comment and any markup that stands in it;
+          a part that the data do not have SHALL be removed; and the
+          requirement SHALL keep the status it has. A revise whose data read
+          as the requirement already does SHALL return the document unchanged.
+          Where the request says so, a revise SHALL write the statement and
+          the acceptance criteria anew although they read the same, so that
+          their text holds the data and nothing else. The library SHALL
+          likewise accept a package as data, its identifier and its title,
+          and add it after the last package of the requirements section.
+          These edits are subject to everything that REQ-CORE-EDIT-ELEMENT and
+          REQ-CORE-EDIT-CONFIRMED demand of an edit.
+        </statement>
+        <rationale>
+          The edit that authoring needs most is on a requirement, and a caller
+          holds a requirement as data: the typed model is what the parser
+          gives and what a tool call carries. Leaving the writing of the XML
+          to each caller would bring back the duplicate that
+          REQ-CORE-EDIT-ELEMENT removes, one level higher. Rewriting a whole
+          requirement from the data would lose what the model does not hold:
+          a comment inside the requirement, and markup inside a text, whose
+          content the parser leaves out of what it reads. So a revise touches
+          only the parts that say something else, which also keeps the diff
+          of a rewording to the words that changed (QGOAL-DIFF). The data
+          carry no status because a status is a recorded decision and changes
+          through the status-transition edit alone (REQ-CORE-SETSTATUS).
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-EDIT-REQ-ADD">
+            <given>A valid spec whose package holds one requirement, once with lines that end in a line feed and once with lines that end in a carriage return and a line feed, and a requirement as data with a rationale and two acceptance criteria</given>
+            <when>In each case the requirement is added to the package</when>
+            <then>In each case the last requirement of the parsed package reads as the data and has the status draft; the added lines are indented by the document's step and end as the document's lines do; the document revalidates; and every byte outside the added lines is identical.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REQ-ADD-NO-PACKAGE">
+            <given>A valid spec whose requirements section holds two packages and no requirement outside them, and a requirement as data</given>
+            <when>The requirement is added with no package named</when>
+            <then>The requirement stands in the requirements section after the last package, and the document revalidates.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-PACKAGE-ADD">
+            <given>A valid spec whose requirements section holds two packages and, after them, a requirement that stands in no package</given>
+            <when>A package is added as data</when>
+            <then>The new package stands after the second package and before that requirement, and the document revalidates.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REVISE-PARTS">
+            <given>A valid spec with a requirement whose statement holds markup, whose rationale holds a comment and which has two acceptance criteria; and data that differ from what the parser reads of it in the title and in the then-text of the second criterion alone</given>
+            <when>The requirement is revised with the data</when>
+            <then>The value of the title attribute and the text of that criterion are the only bytes of the document that differ, and the parsed requirement reads as the data.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REVISE-UNCHANGED">
+            <given>A valid spec with a requirement, and data that read as the parser reads the requirement</given>
+            <when>The requirement is revised with the data</when>
+            <then>The returned document is byte-identical to the input.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REVISE-REMOVES">
+            <given>A valid spec with a requirement that has a rationale, a priority and acceptance criteria, and data for it that have none of the three</given>
+            <when>The requirement is revised with the data</when>
+            <then>The rationale and the acceptance block are gone with the lines they stood on, the priority attribute is gone, the parsed requirement reads as the data, every other byte is identical, and the document revalidates.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REVISE-KEEPS-STATUS">
+            <given>A valid spec with an approved requirement, and data for it with another statement</given>
+            <when>The requirement is revised with the data</when>
+            <then>The statement reads as the data and the requirement's status attribute is byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-REVISE-ANEW">
+            <given>A valid spec with a requirement whose statement holds markup that the parser leaves out of what it reads, and data that read as the parser reads the requirement</given>
+            <when>The requirement is revised with the data and with the request to write the statement anew</when>
+            <then>The statement element holds the text of the data and no markup, and every byte outside the statement element is identical.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CORE-EDIT-CONFIRMED" type="FR" title="An element edit lands on the declared element, is read back, and breaks nothing" status="approved" priority="must" appliesTo="core">
+        <statement>
+          Every edit of REQ-CORE-EDIT-ELEMENT and REQ-CORE-EDIT-REQUIREMENT
+          SHALL work on the element that the parsed document declares under
+          the given identifier. Text that the parser does not read as a
+          declared element (the content of an XML comment, of a CDATA section
+          or of a processing instruction) SHALL never be taken for it, and
+          the edit SHALL find the element in every well-formed spelling of
+          its tags. Before it reports success an edit SHALL read its result
+          back and confirm, by the parser's own reading of the text before
+          and after, that the two documents differ in what the request asked
+          for and in nothing else: after an add, the new element at the
+          stated place; after a replace or a revise, the named element
+          reading as given; after a remove, the named element gone. Where it
+          cannot confirm this it SHALL refuse the edit. An edit SHALL also be
+          refused where its result has an integrity finding that the document
+          before it did not have, such as an identifier declared twice or a
+          trace edge that names an element no longer there, and the refusal
+          SHALL say which finding. A replace SHALL be refused where the text
+          given is not one element of the same kind under the same
+          identifier. No edit SHALL change a lifecycle status on its own
+          account: unless the request says that the status is stated with the
+          text, an edit SHALL be refused where an element that was there
+          declares another status after it than before, or where a new
+          element declares a status other than draft. A refused edit SHALL
+          return its reason and no document text.
+        </statement>
+        <rationale>
+          REQ-CORE-SETSTATUS-DECLARED records what a textual edit gets wrong
+          when it finds its element by the look of the text: a copy in a
+          comment took the change, and success was reported for a change that
+          did not happen. An edit that adds or removes whole elements can do
+          more harm in the same way, since it can take out the wrong one. The
+          same two defences apply: find the element as markup, and let the
+          parser confirm the result before success is reported. Removing an
+          element that a trace edge still names would leave a dangling
+          reference, which the integrity check reports only afterwards; the
+          edit refuses instead, so a document is never left worse than it was
+          found. Replacing or adding text could also carry a status with it,
+          and an approval would then be recorded without the approve
+          operation and its gate; the edits refuse that unless the caller
+          states it, so that a status changes only where somebody decided it
+          (GOAL-ENFORCEMENT).
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-EDIT-NOT-A-DECLARATION">
+            <given>A spec in which a copy of a requirement, with the same id, stands before the declared requirement, once inside an XML comment, once inside a CDATA section in another element's text, once inside a processing instruction; no trace edge names the requirement</given>
+            <when>In each case the requirement is read, then replaced, and in each case removed</when>
+            <then>In each case the declared requirement is the one read, replaced or removed, and the copy is byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-ANY-SPELLING">
+            <given>A valid spec whose requirement's opening tag is written with single-quoted attribute values, one whose opening tag carries a ">" inside an attribute value that stands before the id, and one with a package and a trace edge each written as a single empty tag</given>
+            <when>In each case the element is read, replaced and removed</when>
+            <then>In each case the read gives the element whole and each edit changes that element alone.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-READ-BACK">
+            <given>Every document and request on which an edit reports success</given>
+            <when>The returned text is parsed</when>
+            <then>The parsed result differs from the parsed input in the element that the request named, as the request asked, and in nothing else.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-INTEGRITY">
+            <given>A valid spec with a requirement that a trace edge names, and the text of a new requirement whose identifier the spec already declares</given>
+            <when>The requirement is removed, and the new requirement is added</when>
+            <then>Each edit is refused and returns no document text; the one refusal names the trace edge and the other the identifier. After the trace edge is removed by its identifier, removing the requirement succeeds.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-SAME-ELEMENT">
+            <given>A valid spec with a requirement</given>
+            <when>The requirement is replaced by the text of a requirement with another identifier, by the text of a goal with the same identifier, by the text of two elements, and by text that is not well-formed</when>
+            <then>Each edit is refused and returns no document text.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-NO-STATUS-CHANGE">
+            <given>A valid spec with a draft requirement; a text for it that declares the status approved; and the text of a new requirement that declares the status approved</given>
+            <when>The requirement is replaced by the first text and the second is added, once without and once with the request saying that the status is stated with the text</when>
+            <then>Without it each edit is refused and returns no document text; with it each is made and the parsed requirement has the status approved.</then>
+          </criterion>
+          <criterion id="CRIT-EDIT-UNKNOWN">
+            <given>A valid spec and an identifier that it does not declare</given>
+            <when>The element is read, replaced, removed, and named as the place of an add</when>
+            <then>The read returns nothing, and each edit is refused with the identifier in its reason.</then>
+          </criterion>
+        </acceptance>
+      </req>
       <req id="REQ-CORE-APPROVAL-VERDICT" type="FR" title="Non-approved-implementation verdict" status="approved" priority="should" appliesTo="core">
         <statement>
           @rqml/core SHALL expose a deterministic verdict that identifies
@@ -3432,6 +3671,19 @@
     <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-MANIFEST-MCP" type="implements" from="packages/mcp/package.json#repository" fromKind="config" fromTitle="@rqml/mcp names its repository and directory" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
     <edge id="E-VER-RELEASE-NO-STORED-CREDENTIAL" type="verifiedBy" from="REQ-RELEASE-NO-STORED-CREDENTIAL" to="scripts/check-release-publishing.test.mjs" toKind="test" toTitle="What the release publishing rules refuse" status="draft" createdBy="rqml"/>
     <edge id="E-VER-RELEASE-NO-STORED-CREDENTIAL-PROVENANCE" type="verifiedBy" from="REQ-RELEASE-NO-STORED-CREDENTIAL" to="scripts/check-published-provenance.test.mjs" toKind="test" toTitle="Reading the registry's record of a published version" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-EDIT-ELEMENT-GOAL-REUSABLE-ENGINE" type="satisfies" from="REQ-CORE-EDIT-ELEMENT" to="GOAL-REUSABLE-ENGINE" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-EDIT-REQUIREMENT-CORE-EDIT-ELEMENT" type="refines" from="REQ-CORE-EDIT-REQUIREMENT" to="REQ-CORE-EDIT-ELEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-EDIT-CONFIRMED-CORE-EDIT-ELEMENT" type="refines" from="REQ-CORE-EDIT-CONFIRMED" to="REQ-CORE-EDIT-ELEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-EDIT-CONFIRMED-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CORE-EDIT-CONFIRMED" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-EDIT-ELEMENT" type="implements" from="packages/core/src/edit/element.ts" fromKind="code" fromTitle="Add, replace, remove and read one element by its identifier" to="REQ-CORE-EDIT-ELEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-EDIT-CONFIRMED" type="implements" from="packages/core/src/edit/element.ts" fromKind="code" fromTitle="An edit is located by the parser and the scan, read back, and breaks nothing" to="REQ-CORE-EDIT-CONFIRMED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-EDIT-CONFIRMED-SCAN" type="implements" from="packages/core/src/edit/markup.ts" fromKind="code" fromTitle="The scan reads where an element begins, where it ends and what it holds" to="REQ-CORE-EDIT-CONFIRMED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-EDIT-CONFIRMED-READING" type="implements" from="packages/core/src/parse/parse.ts#parseOrdered" fromKind="code" fromTitle="The ordered reading that an edit is confirmed by" to="REQ-CORE-EDIT-CONFIRMED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-EDIT-REQUIREMENT" type="implements" from="packages/core/src/edit/requirement.ts" fromKind="code" fromTitle="Add and revise a requirement, add a package, given as data" to="REQ-CORE-EDIT-REQUIREMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-EDIT-ELEMENT" type="verifiedBy" from="REQ-CORE-EDIT-ELEMENT" to="packages/core/test/element.test.ts" toKind="test" toTitle="Add, replace, remove and read one element" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-EDIT-CONFIRMED" type="verifiedBy" from="REQ-CORE-EDIT-CONFIRMED" to="packages/core/test/element.test.ts" toKind="test" toTitle="An element edit lands on the declared element and is read back" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-EDIT-REQUIREMENT" type="verifiedBy" from="REQ-CORE-EDIT-REQUIREMENT" to="packages/core/test/requirement.test.ts" toKind="test" toTitle="A requirement and a package given as data" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-EDIT-CONFIRMED-READBACK" type="verifiedBy" from="REQ-CORE-EDIT-CONFIRMED" to="packages/core/test/element-readback.test.ts" toKind="test" toTitle="An edit is refused where the parser does not read back what was asked" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->
