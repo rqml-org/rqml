@@ -1,5 +1,21 @@
 # @rqml/schema
 
+## 0.2.3
+
+### Patch Changes
+
+- d8c3e0a: **Packages name their source repository, and releases carry provenance**
+
+  Each package's manifest now names the repository and the directory it is built from.
+
+  From this release on, versions are published by the release workflow under the run's
+  own short-lived identity (npm trusted publishing), not with a stored token. The
+  registry attaches to each version a provenance statement: the repository, the
+  workflow and the commit it was built from. `npm audit signatures` verifies it for
+  anyone who installs.
+
+  Nothing changes in what the packages do.
+
 ## 0.2.2
 
 ### Patch Changes
