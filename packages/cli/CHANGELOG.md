@@ -1,5 +1,12 @@
 # @rqml/cli
 
+## 0.12.3
+
+### Patch Changes
+
+- Updated dependencies [0144a6a]
+  - @rqml/core@0.11.0
+
 ## 0.12.2
 
 ### Patch Changes
