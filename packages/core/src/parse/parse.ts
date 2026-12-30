@@ -153,6 +153,28 @@ const parser = new XMLParser(PARSER_OPTIONS);
  */
 const asWrittenParser = new XMLParser({ ...PARSER_OPTIONS, processEntities: false });
 
+/**
+ * The options of the ordered reading (ADR-0025): the children of every element
+ * in the order of the document, and each comment and CDATA section as a node of
+ * its own. See {@link parseOrdered}.
+ */
+const ORDERED_OPTIONS = {
+  ignoreAttributes: false,
+  attributeNamePrefix: ATTR_PREFIX,
+  parseAttributeValue: false,
+  parseTagValue: false,
+  trimValues: true,
+  preserveOrder: true,
+  commentPropName: "#comment",
+  cdataPropName: "#cdata",
+};
+
+const orderedParser = new XMLParser(ORDERED_OPTIONS);
+const orderedAsWrittenParser = new XMLParser({
+  ...ORDERED_OPTIONS,
+  processEntities: false,
+});
+
 type Node = Record<string, unknown>;
 
 function isNode(v: unknown): v is Node {
@@ -1052,4 +1074,37 @@ export function parseTree(
   references: "resolved" | "as-written" = "resolved",
 ): unknown {
   return (references === "resolved" ? parser : asWrittenParser).parse(xml);
+}
+
+/**
+ * One node of the ordered reading: an object with one key that names it, and
+ * under ":@" its attributes where it has any. The key is an element name, with
+ * the node's children under it; "#text", with the text under it; "#comment" or
+ * "#cdata", with one text node under it; or the name of a processing
+ * instruction, which begins with "?".
+ */
+export type OrderedNode = Record<string, unknown>;
+
+/**
+ * The ordered reading of a document (ADR-0025): the same parser library as
+ * {@link parse}, but the children of every element stand in the order of the
+ * document, and a comment and a CDATA section are nodes of their own. White
+ * space between elements is not part of it.
+ *
+ * With `references: "as-written"` every entity reference is left as it stands
+ * in the text, as in {@link parseTree}. This is the reading an edit of a whole
+ * element is confirmed by (edit/element.ts): what two such readings differ in
+ * is decided by the markup of the text and by nothing else. Internal to
+ * `@rqml/core` and not exported from the package.
+ *
+ * Call it only on text that is well-formed: it does not check that.
+ */
+export function parseOrdered(
+  xml: string,
+  references: "resolved" | "as-written" = "as-written",
+): OrderedNode[] {
+  const nodes: unknown = (
+    references === "resolved" ? orderedParser : orderedAsWrittenParser
+  ).parse(xml);
+  return Array.isArray(nodes) ? (nodes as OrderedNode[]) : [];
 }

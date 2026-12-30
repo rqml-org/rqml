@@ -83,6 +83,26 @@ export {
   type StatusValue,
 } from "./edit/status.js";
 export {
+  addElement,
+  elementText,
+  removeElement,
+  replaceElement,
+  type AddElementRequest,
+  type ElementEditResult,
+  type ElementPlace,
+  type RemoveElementRequest,
+  type ReplaceElementRequest,
+} from "./edit/element.js";
+export {
+  addPackage,
+  addRequirement,
+  reviseRequirement,
+  type AddPackageRequest,
+  type AddRequirementRequest,
+  type RequirementData,
+  type ReviseRequirementRequest,
+} from "./edit/requirement.js";
+export {
   approvalGate,
   type GateFinding,
   type GateOptions,

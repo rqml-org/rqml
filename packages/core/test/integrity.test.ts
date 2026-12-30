@@ -38,6 +38,23 @@ describe("checkIntegrity", () => {
     expect(typeof dupDiags[0]?.line).toBe("number");
   });
 
+  it("does not take the text of a processing instruction for an element", () => {
+    // An instruction that holds id="R1" declares nothing: no duplicate.
+    const beside = clean.replace("<goals>", `<?note id="R1"?>\n  <goals>`);
+    expect(checkIntegrity(beside)).toEqual([]);
+    // And an identifier that only an instruction holds is not declared.
+    const only = clean
+      .replace('<goal id="G1" title="g">', '<goal id="G2" title="g">')
+      .replace("<goals>", `<?note id="G1"?>\n  <goals>`);
+    expect(checkIntegrity(only).map((d) => d.rule)).toEqual(["unresolved-local-ref"]);
+    // Nor does an edge that an instruction holds name anything.
+    const edge = clean.replace(
+      "<trace>",
+      `<?old <edge id="E0" type="satisfies" from="NOPE" to="G1"/> ?>\n  <trace>`,
+    );
+    expect(checkIntegrity(edge)).toEqual([]);
+  });
+
   it("flags a dangling nested (2.1.0) trace ref", () => {
     const broken = clean.replace('<local id="G1"/>', '<local id="NOPE"/>');
     const diags = checkIntegrity(broken);
