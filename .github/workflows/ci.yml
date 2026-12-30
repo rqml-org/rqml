@@ -53,6 +53,18 @@ jobs:
       - name: Toolchain floor invariants
         run: node scripts/check-toolchain-floor.mjs
 
+      # The release publishes under the run's own identity and holds no npm
+      # token (REQ-RELEASE-NO-STORED-CREDENTIAL). Which workflow may publish a
+      # package is set at the registry, where nothing here can read it, and it
+      # shows only at a release. This keeps the repository's half true on every
+      # pull request: a release workflow by that file name, without a
+      # credential, whose publishing job has the permission and both of its
+      # checks, and manifests that name the repository.
+      - name: Release publishing rules
+        run: |
+          node --test scripts/check-release-publishing.test.mjs scripts/check-published-provenance.test.mjs
+          node scripts/check-release-publishing.mjs
+
       # Dogfood: this repo is specified in requirements.rqml; the same gate
       # we ship is the gate we pass. Validates the spec, checks coverage, and
       # drift-checks every implements edge against .rqml/baseline.json.

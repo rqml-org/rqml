@@ -5,6 +5,11 @@
   "type": "module",
   "license": "Apache-2.0",
   "author": "Gardar Gudgeirsson",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rqml-org/rqml.git",
+    "directory": "packages/cli"
+  },
   "keywords": [
     "rqml",
     "requirements",

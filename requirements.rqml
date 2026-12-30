@@ -1526,6 +1526,65 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-RELEASE-NO-STORED-CREDENTIAL" type="PR" title="The release publishes without a stored npm credential" status="approved" priority="must">
+        <statement>
+          The release workflow SHALL publish packages to the npm registry under
+          the short-lived identity that the build service issues to that one
+          run (npm trusted publishing). It SHALL NOT read, write or pass on a
+          stored npm credential. Every package it publishes SHALL name this
+          repository in its manifest, so that the registry can record where
+          each version was built.
+        </statement>
+        <rationale>
+          The release has published with a long-lived token kept as a repository
+          secret. Such a token publishes any version of every package from
+          anywhere until someone revokes it. It expires on a date of its own,
+          which stopped the 0.12.0 release on 2026-12-29 until a new one was
+          made by hand. And the registry removes direct publishing with such
+          tokens in January 2027. An identity issued to one run of one named
+          workflow in one named repository cannot be copied out and used
+          elsewhere and needs no renewal, and it lets the registry attach to
+          each version a statement of the repository, workflow and commit it
+          was built from.
+        </rationale>
+        <notes>
+          Which workflow of which repository may publish a package is set in
+          that package's settings at the registry, by a maintainer. It is not
+          held in this repository, no check here can read it, and the registry
+          tests it only at the moment of publishing. What this repository can
+          hold, and what the first four criteria check, is its own half: a
+          workflow that asks for the identity, holds no credential and runs
+          tools new enough to use it, and manifests that name the repository.
+          The fifth criterion can be observed only on a published version.
+        </notes>
+        <acceptance>
+          <criterion id="CRIT-RELEASE-NO-NPM-SECRET">
+            <given>The release workflow as it stands in the repository</given>
+            <when>Its text is checked</when>
+            <then>It reads no secret other than the build service's own token for this repository, and sets no npm credential in the environment of any step.</then>
+          </criterion>
+          <criterion id="CRIT-RELEASE-RUN-IDENTITY">
+            <given>The release workflow as it stands in the repository</given>
+            <when>Its text is checked</when>
+            <then>The publishing job is permitted to request the run's identity token, and asks for a Node.js version that trusted publishing supports.</then>
+          </criterion>
+          <criterion id="CRIT-RELEASE-NPM-FLOOR">
+            <given>A runner whose npm is older than trusted publishing needs</given>
+            <when>The release job runs</when>
+            <then>It stops before the publishing step, naming the version found and the version needed.</then>
+          </criterion>
+          <criterion id="CRIT-RELEASE-REPOSITORY-NAMED">
+            <given>The manifests of the packages that are published</given>
+            <when>They are checked</when>
+            <then>Each names this repository as its source, in the form the registry compares, and the directory the package lies in.</then>
+          </criterion>
+          <criterion id="CRIT-RELEASE-PROVENANCE">
+            <given>A version published by the release workflow</given>
+            <when>The registry is asked about it</when>
+            <then>It carries a provenance statement that names this repository and the release workflow.</then>
+          </criterion>
+        </acceptance>
+      </req>
     </reqPackage>
 
     <reqPackage id="PKG-CORE" title="Core engine (rqml-core)" ownerRef="STK-TOOLBUILDERS">
@@ -3363,6 +3422,16 @@
     <edge id="E-VER-CORE-SETSTATUS-DECLARED" type="verifiedBy" from="REQ-CORE-SETSTATUS-DECLARED" to="packages/core/test/status.test.ts" toKind="test" toTitle="The status change lands on the declared element" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-SETSTATUS-DECLARED-CLI" type="verifiedBy" from="REQ-CORE-SETSTATUS-DECLARED" to="packages/cli/test/commands.test.ts" toKind="test" toTitle="rqml approve reports only what happened" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-SETSTATUS-DECLARED-MCP" type="verifiedBy" from="REQ-CORE-SETSTATUS-DECLARED" to="packages/mcp/test/tools.test.ts" toKind="test" toTitle="rqml_approve reports only what happened" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL" type="implements" from=".github/workflows/release.yml" fromKind="ci" fromTitle="Release publishes under the run's identity, with no npm token" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-RULES" type="implements" from="scripts/check-release-publishing.mjs" fromKind="code" fromTitle="Rules for the release workflow, the manifests and the runner" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-PROVENANCE" type="implements" from="scripts/check-published-provenance.mjs" fromKind="code" fromTitle="Reads the registry's provenance statement of a published version" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-CI" type="implements" from=".github/workflows/ci.yml" fromKind="ci" fromTitle="Release publishing rules step" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-MANIFEST-SCHEMA" type="implements" from="packages/schema/package.json#repository" fromKind="config" fromTitle="@rqml/schema names its repository and directory" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-MANIFEST-CORE" type="implements" from="packages/core/package.json#repository" fromKind="config" fromTitle="@rqml/core names its repository and directory" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-MANIFEST-CLI" type="implements" from="packages/cli/package.json#repository" fromKind="config" fromTitle="@rqml/cli names its repository and directory" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-RELEASE-NO-STORED-CREDENTIAL-MANIFEST-MCP" type="implements" from="packages/mcp/package.json#repository" fromKind="config" fromTitle="@rqml/mcp names its repository and directory" to="REQ-RELEASE-NO-STORED-CREDENTIAL" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-RELEASE-NO-STORED-CREDENTIAL" type="verifiedBy" from="REQ-RELEASE-NO-STORED-CREDENTIAL" to="scripts/check-release-publishing.test.mjs" toKind="test" toTitle="What the release publishing rules refuse" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-RELEASE-NO-STORED-CREDENTIAL-PROVENANCE" type="verifiedBy" from="REQ-RELEASE-NO-STORED-CREDENTIAL" to="scripts/check-published-provenance.test.mjs" toKind="test" toTitle="Reading the registry's record of a published version" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->
