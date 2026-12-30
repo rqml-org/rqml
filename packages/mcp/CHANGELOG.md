@@ -1,5 +1,12 @@
 # @rqml/mcp
 
+## 0.9.3
+
+### Patch Changes
+
+- Updated dependencies [0144a6a]
+  - @rqml/core@0.11.0
+
 ## 0.9.2
 
 ### Patch Changes
