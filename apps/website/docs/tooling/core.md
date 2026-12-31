@@ -171,6 +171,18 @@ drift yourself: what fails at which level is decided in this function and nowher
 else. The level is required, so a level can never be assumed by accident.
 `"none"` occurs only for a directory, and it is not a pass.
 
+The function reads the baseline store itself, with the reader of the link
+operations (`readBaselineStore`), from the directory that code links resolve
+against. A store that is not there is a store without entries. A store that is
+there and cannot be read (it cannot be opened, its text is not JSON, or the JSON
+is not an object) fails the check at every level: `failed.drift` is true, and
+`diagnostics` holds one finding with `source: "drift"`, `severity: "error"` and
+`rule: "unreadable-baseline-store"`, whose message names the file and the reason.
+`drift` then lists the linked files that are missing and no other, since what the
+others were compared with is not known. An entry that is not a text in a form
+this version reads makes its link `changed`. So no store that `recordLink`
+refuses passes the check.
+
 ### Coverage and drift
 
 ```ts
@@ -196,6 +208,13 @@ const drift = detectDrift(document, {
 and testable without touching the filesystem. `computeBaseline()` /
 `saveBaseline()` produce and persist the content hashes the `changed` state is
 judged against.
+
+`loadBaseline()` is the lenient reader: it answers `undefined` for a store that
+cannot be read, as for one that is not there, and leaves out every entry that is
+not a text. That is right for a report and wrong for a gate, and `check()` does
+not use it. To tell the two cases apart yourself, call `readBaselineStore()` and
+pass its `entries`: `detectDrift` takes entries of any kind, and reports a link
+whose entry it cannot read as `changed`.
 
 `contextChanged` is kept out of `drifted` so existing blocking logic is
 unchanged; it is advisory unless you choose to block on it. It is populated only
@@ -301,6 +320,40 @@ kind, a title and an author stand in attributes and are written on one line.
 
 The requests are those of the edits on the text, exported under the operations'
 names as well: `RecordLinkRequest`, `RepointLinkRequest`, `RemoveLinkRequest`.
+
+A path in a request is read from the directory of the spec file (or from
+`baseDir`, where the target names one). Where a person typed the path somewhere
+else, `addressFrom()` writes it as the address that names the same file from the
+spec's directory:
+
+```ts
+import { addressFrom } from "@rqml/core/link";
+
+addressFrom("./a.ts", "/work/p/src", "/work/p");        // "src/a.ts"
+addressFrom("../top.ts", "/work/p/src", "/work/p");     // "./top.ts": a bare name would read as an identifier
+addressFrom("./a.ts#capture", "/work/p/src", "/work/p"); // "src/a.ts#capture"
+addressFrom("REQ-PAY-001", "/work/p/src", "/work/p");   // as given: an identifier
+addressFrom("file:src/a.ts", "/work/p/src", "/work/p"); // as given: an address with a scheme
+```
+
+It reads no file. An identifier, an address with a scheme and an absolute path
+come back as given, and so does everything where the two directories are one.
+A bare file name has the form of an identifier. Where you know that the text
+names a file and never an element of the spec, as the new address of a repoint
+does, say so, and the name is read as a path:
+
+```ts
+addressFrom("index.ts", "/work/p/src", "/work/p");                     // "index.ts": an identifier by its form
+addressFrom("index.ts", "/work/p/src", "/work/p", { external: true }); // "src/index.ts"
+```
+
+Give both directories by the names they have on disk (`fs.realpathSync.native`)
+where the spec may be named through a symbolic link, or in other letters on a
+file system that does not tell upper and lower case apart. Name the same
+directory to the link operation as `baseDir`, so that the file hashed is the
+file the address names.
+`rqml link` passes what it was given through it, which is how a link made in a
+subdirectory names the file that `rqml check` then finds.
 
 A baseline store that is there and cannot be read as a JSON object (a file left
 with merge conflict markers, for example) is a refusal: neither file is written.

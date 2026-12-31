@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { type LinkRequest, TRACE_TYPES, type TraceType, fragmentOf } from "@rqml/core";
 import type { BaselineOutcome } from "@rqml/core/link";
 import { printDiagnostics } from "../report.js";
@@ -51,7 +53,16 @@ export async function runLink(rest: string[]): Promise<number> {
     throw new UsageError(`unknown link type "${type}" (${TRACE_TYPES.join("|")})`);
   }
   const update = args.flags.get("update") === true || args.flags.get("update") === "true";
-  const target = { specPath: resolveSpecPath(specArgs(args)), baseDir: args.baseDir };
+  const target = targetOf(args);
+  const { addressFrom } = await import("@rqml/core/link");
+  // A path is typed as it reads from the base directory of the command, and
+  // written as the address that names the same file from the directory of the
+  // spec file (REQ-CLI-LINK-SPEC-DIRECTORY). An identifier, an address with a
+  // scheme and an absolute path pass as they are, and so does everything where
+  // the two directories are one.
+  const fromDir = real(args.baseDir);
+  const specDir = target.baseDir;
+  const address = (endpoint: string) => addressFrom(endpoint, fromDir, specDir);
 
   if (update) {
     if (type !== "implements" && type !== "verifiedBy") {
@@ -61,10 +72,17 @@ export async function runLink(rest: string[]): Promise<number> {
     // unambiguous which positional is the URI.
     const [artifactId, uri] =
       looksExternal(first) && !looksExternal(second) ? [second, first] : [first, second];
-    return runUpdate(args, target, { artifactId, uri, type });
+    // The new address is never an identifier, so a bare file name is a path
+    // here, read from where it was typed like any other.
+    const moved = addressFrom(uri, fromDir, specDir, { external: true });
+    return runUpdate(args, target, { artifactId, uri: moved, type });
   }
 
-  const request: LinkRequest = { from: first, to: second, type: type as TraceType };
+  const request: LinkRequest = {
+    from: address(first),
+    to: address(second),
+    type: type as TraceType,
+  };
   const edgeId = flagString(args, "id");
   if (edgeId !== undefined) request.edgeId = edgeId;
   const kind = flagString(args, "kind");
@@ -123,6 +141,39 @@ export async function runLink(rest: string[]): Promise<number> {
 }
 
 type Target = { specPath: string; baseDir: string };
+
+/**
+ * The spec file, and its directory by the name it has on disk: the library
+ * then resolves the address of a link and keeps its baseline against the
+ * directory of the spec file, which is where `rqml check` reads them
+ * (REQ-CLI-LINK-SPEC-DIRECTORY, ADR-0029). The base directory of the command
+ * is where the search for the spec starts and where a path argument is read
+ * from, and nothing else.
+ *
+ * The directory is named by its name on disk because an address is worked out
+ * from that name. Where the spec is named through a symbolic link to its
+ * directory, "../" in an address leads elsewhere from the link than from the
+ * directory itself, and the file hashed would not be the file the address
+ * names.
+ */
+function targetOf(args: Args): Target {
+  const specPath = resolveSpecPath(specArgs(args));
+  return { specPath, baseDir: real(dirname(specPath)) };
+}
+
+/** A directory by the name it has on disk, where it is there. */
+function real(dir: string): string {
+  try {
+    // The name the directory has on disk: with its symbolic links resolved,
+    // and in the letters it is stored with. On a file system that does not
+    // tell upper and lower case apart a directory can be typed in other
+    // letters, and an address worked out from those would name the file on
+    // this machine alone.
+    return realpathSync.native(dir);
+  } catch {
+    return resolve(dir);
+  }
+}
 
 /**
  * The link is written and its baseline is not, because the baseline file could
@@ -199,7 +250,7 @@ async function runUpdate(
  */
 async function runRefresh(args: Args, edgeId: string): Promise<number> {
   const { refreshBaselines } = await import("@rqml/core/link");
-  const target = { specPath: resolveSpecPath(specArgs(args)), baseDir: args.baseDir };
+  const target = targetOf(args);
   const result = refreshBaselines(target, edgeId);
   if (!result.ok) {
     process.stderr.write(`✗ refresh failed: ${result.error}\n`);

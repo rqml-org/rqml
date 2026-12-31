@@ -129,6 +129,30 @@ function linesOf(value: string, layout: Layout): string {
 type Endpoint = { kind: "local"; id: string } | { kind: "external"; uri: string };
 
 /**
+ * How an endpoint of a link request reads by its form alone, before any
+ * document is asked: an address with a scheme, an identifier, or a path. An
+ * identifier is a bare token of the id pattern, which the document then has
+ * to declare. Everything else without a scheme is a path.
+ *
+ * This is the one rule for the three. The link edit classifies its endpoints
+ * by it, and {@link addressFrom} of `@rqml/core/link` uses it to tell which
+ * argument of a command is a path (ADR-0029).
+ */
+export type EndpointForm = "empty" | "address" | "identifier" | "path";
+
+export function endpointForm(raw: string): EndpointForm {
+  const value = raw.trim();
+  if (value === "") return "empty";
+  if (URI_SCHEME.test(value)) return "address";
+  if (hasSeparator(value)) return "path";
+  return ID_PATTERN.test(value) ? "identifier" : "path";
+}
+
+function hasSeparator(value: string): boolean {
+  return value.includes("/") || value.includes("\\");
+}
+
+/**
  * Classify one endpoint string. A bare token is a declared local id or an
  * error — never silently an external locator, so a typoed id cannot escape
  * referential integrity as a dangling "URI".
@@ -138,7 +162,8 @@ function classifyEndpoint(
   declared: (id: string) => boolean,
 ): { ok: true; endpoint: Endpoint } | { ok: false; error: string } {
   const value = raw.trim();
-  if (value === "") return { ok: false, error: "endpoint must not be empty" };
+  const form = endpointForm(value);
+  if (form === "empty") return { ok: false, error: "endpoint must not be empty" };
   if (value.toLowerCase().startsWith("rqml:")) {
     return {
       ok: false,
@@ -146,7 +171,7 @@ function classifyEndpoint(
         "rqml: document locators are not supported by link yet; author the doc locator in the trace section directly",
     };
   }
-  if (URI_SCHEME.test(value) || value.includes("/") || value.includes("\\")) {
+  if (form === "address" || hasSeparator(value)) {
     // Whitespace never fits an endpoint value (the 2.2.0 lexical space
     // excludes it, and the parser would drop the edge): refuse it here with a
     // real message instead of letting the write fail downstream.
@@ -158,7 +183,7 @@ function classifyEndpoint(
     }
     return { ok: true, endpoint: { kind: "external", uri: normalizeExternalUri(value) } };
   }
-  if (ID_PATTERN.test(value)) {
+  if (form === "identifier") {
     if (declared(value)) return { ok: true, endpoint: { kind: "local", id: value } };
     return {
       ok: false,

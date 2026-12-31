@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CHECK_PROJECTS,
   LEVELS,
+  STORE_RULE,
   specText,
+  storePath,
+  storeProjects,
 } from "../../core/test/fixtures/check-projects.js";
 import { callTool } from "../src/tools.js";
 
@@ -72,6 +75,65 @@ describe("the check function, rqml check, and rqml_check", () => {
         expect(shared(cli.get(path) as Shared), `${name} at ${strictness}, CLI`).toEqual(
           core,
         );
+      }
+    }
+  });
+
+  it("return the same for a baseline store in each state, and each names a store that cannot be read (CRIT-CHECK-STORE-UNREADABLE)", async () => {
+    const projects = storeProjects().map((project, i) => {
+      const dir = join(root, `s${String(i).padStart(2, "0")}`);
+      mkdirSync(dir);
+      project.write(dir);
+      return { project, dir, path: join(dir, "requirements.rqml") };
+    });
+    interface Finding {
+      source: string;
+      severity: string;
+      rule?: string;
+      message: string;
+    }
+    for (const strictness of LEVELS) {
+      const cli = viaCli("--strictness", strictness);
+      expect(cli.size).toBe(projects.length);
+      for (const { project, dir, path } of projects) {
+        const where = `${project.name} at ${strictness}`;
+        const core = check({ xml: specText(dir), baseDir: dir, strictness });
+        const mcp = (await callTool("rqml_check", { path, strictness })) as Shared & {
+          valid: boolean;
+          baselineStore?: Finding;
+        };
+        const command = cli.get(path) as Shared & { diagnostics: Finding[] };
+
+        expect(core.verdict, where).toBe(
+          (project.failsAt as readonly string[]).includes(strictness) ? "fail" : "pass",
+        );
+        expect(
+          core.drift.map((d) => `${d.edgeId}: ${d.status}`),
+          where,
+        ).toEqual(project.drift);
+        expect(shared(mcp), `${where}, MCP`).toEqual(shared(core));
+        expect(shared(command), `${where}, CLI`).toEqual(shared(core));
+
+        // The finding is the library's, and the command and the tool carry it
+        // as it is: the tool's answer holds no other finding, so without it a
+        // store that cannot be read would be a failure with no reason.
+        const findings = core.diagnostics.filter((d) => d.rule === STORE_RULE);
+        expect(findings, where).toHaveLength(project.storeFinding ? 1 : 0);
+        expect(
+          command.diagnostics.filter((d) => d.rule === STORE_RULE),
+          `${where}, CLI`,
+        ).toEqual(findings);
+        expect(mcp.baselineStore, `${where}, MCP`).toEqual(findings[0]);
+        expect("baselineStore" in mcp, `${where}, MCP`).toBe(project.storeFinding);
+        if (project.storeFinding) {
+          expect(core.failed, where).toMatchObject({ validation: false, drift: true });
+          expect(mcp.valid, where).toBe(true);
+          expect(findings[0], where).toMatchObject({
+            source: "drift",
+            severity: "error",
+          });
+          expect(findings[0]?.message, where).toContain(storePath(dir));
+        }
       }
     }
   });

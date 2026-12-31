@@ -54,8 +54,14 @@ export interface DriftOptions {
    * Recorded content hashes per implements edge (REQ-CORE-DRIFT-BASELINE).
    * When present, the default resolver reports `changed` for a link whose
    * artifact exists but no longer matches its recorded hash.
+   *
+   * The entries are taken as a baseline store holds them, so a value may be
+   * of any kind. An entry belongs to an edge only where it is held under the
+   * identifier of that edge itself, and an entry that is not a text in a form
+   * this version reads counts as a recorded hash that the artifact does not
+   * match (REQ-CORE-CHECK-STORE-READ, ADR-0029).
    */
-  baseline?: DriftBaseline;
+  baseline?: Readonly<Record<string, unknown>>;
   /**
    * Pluggable artifact resolver. Injected in tests and non-filesystem hosts so
    * drift detection stays deterministic and side-effect-free by default
@@ -169,16 +175,21 @@ export function measureLink(link: ImplementsLink, baseDir: string): string | und
   return entry === undefined ? undefined : encodeBaselineEntry(entry);
 }
 
-/** The baseline store as it is read for a change to it (ADR-0027, point 10). */
+/**
+ * The baseline store as the link operations and the check read it (ADR-0027,
+ * point 10; ADR-0029).
+ */
 export type BaselineStore =
   | { ok: true; present: boolean; entries: Record<string, unknown> }
   | { ok: false; error: string };
 
 /**
- * Read the baseline store under `baseDir` in order to change it. A store that
+ * Read the baseline store under `baseDir`, for the link operations that change
+ * it and for the check that compares against it (ADR-0029). A store that
  * is not there is empty. A store that is there and cannot be read as a JSON
  * object is an error and not an empty store: a write that took it for empty
- * would replace it, and every recorded hash in it would be lost. An entry in a
+ * would replace it, and every recorded hash in it would be lost, and a check
+ * that took it for empty would pass every changed file. An entry in a
  * form this version does not know is kept as it was read.
  */
 export function readBaselineStore(baseDir: string): BaselineStore {
@@ -230,7 +241,14 @@ export function writeBaselineStore(
   writeFileSync(path, `${JSON.stringify(sorted, null, 2)}\n`);
 }
 
-/** Read the baseline store under `baseDir`, or `undefined` when absent/invalid. */
+/**
+ * Read the baseline store under `baseDir`, or `undefined` when absent/invalid.
+ *
+ * This reader cannot tell a store that is not there from one that cannot be
+ * read, and it drops every entry that is not a text. The check does not use
+ * it: it reads the store with {@link readBaselineStore}, as the link
+ * operations do (ADR-0029). It stays for callers that want the texts alone.
+ */
 export function loadBaseline(baseDir: string): DriftBaseline | undefined {
   try {
     const parsed: unknown = JSON.parse(
@@ -298,7 +316,10 @@ function filePathFromUri(uri: string, baseDir: string): string | undefined {
   return undefined;
 }
 
-function filesystemResolver(baseDir: string, baseline?: DriftBaseline) {
+function filesystemResolver(
+  baseDir: string,
+  baseline?: Readonly<Record<string, unknown>>,
+) {
   return (link: ImplementsLink): ArtifactStatus => {
     const filePath = filePathFromUri(link.uri, baseDir);
     // Non-filesystem URIs can't be checked offline; treat as present, not drift.
@@ -306,14 +327,18 @@ function filesystemResolver(baseDir: string, baseline?: DriftBaseline) {
     if (!existsSync(filePath)) return "missing";
 
     // No recorded hash means the link was never approved against a baseline;
-    // existence is all this run can honestly assert.
-    const recorded = baseline?.[link.edgeId];
+    // existence is all this run can honestly assert. An entry is one that the
+    // store holds under the identifier of this edge itself: a name that every
+    // object answers to, such as "constructor", is no entry.
+    const recorded = entryOf(baseline, link.edgeId);
     if (recorded === undefined) return "present";
 
     // Past this point a hash was recorded, so every uncertainty is drift: a
-    // value written by a newer version, or a file that exists but cannot be
-    // read, is precisely when a silent pass would be most misleading.
-    const entry = decodeBaselineEntry(recorded);
+    // value written by a newer version, a value that is no text at all, or a
+    // file that exists but cannot be read, is precisely when a silent pass
+    // would be most misleading.
+    const entry =
+      typeof recorded === "string" ? decodeBaselineEntry(recorded) : undefined;
     if (entry === undefined) return "changed";
     const current = hashFileAt(filePath);
     if (current === undefined) return "changed";
@@ -326,6 +351,17 @@ function filesystemResolver(baseDir: string, baseline?: DriftBaseline) {
     if (span === undefined) return "changed";
     return span === entry.spanHash ? "context-changed" : "changed";
   };
+}
+
+/** The entry a baseline holds for one edge, or nothing where it holds none. */
+function entryOf(
+  baseline: Readonly<Record<string, unknown>> | undefined,
+  edgeId: string,
+): unknown {
+  // Untyped callers have passed null for "no baseline".
+  if (typeof baseline !== "object" || baseline === null) return undefined;
+  if (!Object.hasOwn(baseline, edgeId)) return undefined;
+  return baseline[edgeId];
 }
 
 function diagnosticFor(link: ImplementsLink, status: DriftFinding["status"]): Diagnostic {

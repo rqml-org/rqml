@@ -2553,6 +2553,86 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CORE-CHECK-STORE-READ" type="FR" title="The check fails where the baseline store cannot be read" status="approved" priority="must" appliesTo="core cli mcp">
+        <statement>
+          The check function SHALL fail, at every strictness level, where the
+          baseline store of the directory its code links resolve against is
+          there and cannot be read: the file cannot be opened, its text is
+          not JSON, or the JSON is not an object. The result SHALL say that
+          drift failed and SHALL carry a finding that names the file and the
+          reason, and it SHALL still report every linked artifact that is
+          missing. A store that is not there SHALL be read as a store
+          without entries, as before. An entry that is not in a form this
+          version reads SHALL count as a recorded hash that the artifact
+          does not match, whatever kind of value the entry is, so that its
+          link is reported as changed. An edge SHALL have an entry only
+          where the store holds one under the identifier of that edge. The
+          check and the link operations (REQ-CORE-LINK-BASELINE) SHALL agree
+          on which stores can be read: there SHALL be no store that a link
+          operation refuses as unreadable and with which the check passes.
+        </statement>
+        <rationale>
+          The check takes a baseline store that it cannot read for no store
+          at all, and a link without a recorded hash passes as long as its
+          file exists. Tried on the released build, with a linked file
+          changed after its baseline was recorded: the check fails while the
+          store is whole. It passes with merge conflict markers in the
+          store, with an empty file, with a JSON list, null or a text in
+          it, with a byte order mark before the JSON, with a file that
+          cannot be opened, and with a directory in its place. It also
+          passes where the entry of the changed file's edge is a number, an
+          object or null. Conflict markers are the likely case, since every
+          new link changes the store, and a merge is the moment the gate is
+          needed. The link operations refuse such a store and say that the
+          file must be repaired first (REQ-CORE-LINK-BASELINE); the gate
+          says pass. Last, an implements edge whose identifier is
+          "constructor", and that has no entry, ends the check with an
+          exception, because the store is read as a plain object.
+        </rationale>
+        <notes>
+          A store that is not there still passes: a project that never
+          recorded a baseline is checked for missing files only, which the
+          rationale of REQ-CI-GATE names. Whether a link to code without a
+          recorded baseline is itself a finding is a matter of its own.
+        </notes>
+        <acceptance>
+          <criterion id="CRIT-CHECK-STORE-UNREADABLE">
+            <given>A project with two implements links and their baseline entries, where the file of one was changed afterwards, and the baseline store in each of these states: with merge conflict markers in it, empty, holding a JSON list, not readable by the user, and replaced by a directory</given>
+            <when>The project is checked at each of the four levels by the check function, by rqml check, and by the MCP check tool</when>
+            <then>Every check fails, says that drift failed, and carries a finding that names the store file and the reason; rqml check exits non-zero.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-STORE-NO-CHANGE">
+            <given>The same project with no linked file changed, and merge conflict markers in the baseline store</given>
+            <when>It is checked</when>
+            <then>The check fails with the same finding.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-STORE-MISSING-FILE">
+            <given>The same project with merge conflict markers in the baseline store, and one linked file deleted</given>
+            <when>It is checked</when>
+            <then>The result reports the deleted file as missing, beside the finding on the store.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-STORE-ABSENT">
+            <given>A project with two implements links and no baseline store, where the file of one link does not exist</given>
+            <when>It is checked</when>
+            <then>The link to the file that does not exist is reported as missing, nothing is reported for the other, and no finding speaks of the store.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-STORE-ENTRY">
+            <given>A project with two implements links and no linked file changed, where the entry of the first edge in the baseline store is in turn a number, an object, null, and a text in no form this version reads</given>
+            <when>It is checked each time</when>
+            <then>Each time the first link is reported as changed, nothing is reported for the second, and the check fails.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-STORE-OWN-ID">
+            <given>A project with an implements edge whose identifier is constructor, its file unchanged, and a baseline store that holds no entry for it</given>
+            <when>It is checked</when>
+            <then>The check returns its verdict without an exception and reports nothing for the edge.</then>
+          </criterion>
+          <criterion id="CRIT-CHECK-STORE-ONE-READING">
+            <given>A project with the baseline store in each of the unreadable states above, and once with a readable store</given>
+            <when>A link to an existing source file is recorded with the link operation, and the project is checked</when>
+            <then>For each unreadable state the link operation refuses and the check fails, and both name the store file; with the readable store the link is recorded and the check does not speak of the store.</then>
+          </criterion>
+        </acceptance>
+      </req>
     </reqPackage>
 
     <reqPackage id="PKG-CLI" title="Command-line interface (rqml)" ownerRef="STK-TOOLBUILDERS">
@@ -2782,6 +2862,72 @@
             <given>A spec whose requirements all carry acceptance criteria</given>
             <when>rqml lint is run</when>
             <then>It reports no findings and exits zero.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CLI-LINK-SPEC-DIRECTORY" type="FR" title="rqml link resolves a link and keeps its baseline where the check does" status="approved" priority="must" appliesTo="cli">
+        <statement>
+          rqml link SHALL resolve the address of a link against the directory
+          of the spec file, and SHALL keep its baseline in the baseline store
+          of that directory, as rqml check does, whatever directory the
+          command is run in and whatever --base-dir names. A path given as an
+          argument SHALL be read as a path from the base directory of the
+          command, which is the directory it is run in unless --base-dir
+          names another, and SHALL be written into the spec as the address
+          that names the same file from the directory of the spec file. An
+          address given with a scheme SHALL be written as given. This holds
+          for a new link, for a repoint and for the refresh of a baseline.
+          The command SHALL NOT write a baseline store in any other
+          directory.
+        </statement>
+        <rationale>
+          rqml check resolves code links and reads the baseline store
+          against the directory of the spec file. The library and the MCP
+          link tool do the same, and the documentation of --base-dir says
+          so. rqml link alone uses the directory it is run in. Tried on the
+          released build, in a subdirectory src of the spec's directory:
+          rqml link ./a.ts REQ-1 reports "baseline recorded", writes the
+          address ./a.ts, which the check reads as a file beside the spec
+          that does not exist, and writes a second baseline store in src
+          that no check reads. rqml link src/a.ts REQ-1, with the path as it
+          reads from the spec's directory, writes the link without a
+          baseline and without saying so, and the check then passes however
+          the file changes. rqml link --refresh is refused there for a
+          missing file. The same happens with --spec from a parent
+          directory. A repository of several units, each with its spec in
+          its own subdirectory (REQ-CORE-SPEC-DISCOVERY), meets this as soon
+          as the command is run from a parent directory of a unit.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-LINK-DIR-SUBDIRECTORY">
+            <given>A project whose spec lies in a directory, with a source file in its subdirectory src</given>
+            <when>rqml link is run in src with the path of the file as it reads from src</when>
+            <then>The spec holds the address of the file as it reads from the spec's directory, the baseline store beside the spec holds the entry, no other baseline store exists, and rqml check passes; after the file is changed, rqml check reports the link as changed.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-DIR-PARENT">
+            <given>The same project</given>
+            <when>rqml link is run in the parent directory of the spec's directory, with --spec naming the spec and the path of the file as it reads from there</when>
+            <then>The same holds.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-DIR-REPOINT">
+            <given>The same project with a link recorded, and a second source file in src</given>
+            <when>rqml link --update is run in src with the path of the second file as it reads from src</when>
+            <then>The edge holds the address of the second file as it reads from the spec's directory, the baseline store beside the spec holds its entry, and no other baseline store exists.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-DIR-REFRESH">
+            <given>The same project with a link recorded and its file changed afterwards</given>
+            <when>rqml link --refresh is run in src with the identifier of the edge</when>
+            <then>The entry in the baseline store beside the spec is recorded again, no other baseline store exists, and rqml check passes.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-DIR-SCHEME">
+            <given>The same project</given>
+            <when>rqml link is run in src with the address file:src/a.ts</when>
+            <then>The address is written as given, and its baseline is recorded in the store beside the spec.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-DIR-SAME">
+            <given>A project, and the command run in the directory of the spec file</given>
+            <when>Links are recorded, repointed and refreshed</when>
+            <then>Each address is written as its path was given, and the baseline store beside the spec is the only one written.</then>
           </criterion>
         </acceptance>
       </req>
@@ -3856,6 +4002,27 @@
     <edge id="E-IMPL-CORE-LINK-CONFIRMED-ELEMENT" type="implements" from="packages/core/src/edit/element.ts" fromKind="code" to="REQ-CORE-LINK-CONFIRMED" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-LINK-BASELINE-CLI" type="verifiedBy" from="REQ-CORE-LINK-BASELINE" to="packages/cli/test/link-store.test.ts" toKind="test" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-LINK-BASELINE-MCP" type="verifiedBy" from="REQ-CORE-LINK-BASELINE" to="packages/mcp/test/tools.test.ts" toKind="test" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-CHECK-STORE-READ-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CORE-CHECK-STORE-READ" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-CHECK-STORE-READ-CORE-CHECK-LEVELS" type="refines" from="REQ-CORE-CHECK-STORE-READ" to="REQ-CORE-CHECK-LEVELS" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-CHECK-STORE-READ-CORE-DRIFT-BASELINE" type="refines" from="REQ-CORE-CHECK-STORE-READ" to="REQ-CORE-DRIFT-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CORE-CHECK-STORE-READ-CORE-LINK-BASELINE" type="dependsOn" from="REQ-CORE-CHECK-STORE-READ" to="REQ-CORE-LINK-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-MIT-CORE-CHECK-STORE-READ-RISK-DRIFT" type="mitigates" from="REQ-CORE-CHECK-STORE-READ" to="RISK-DRIFT" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CLI-LINK-SPEC-DIRECTORY-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CLI-LINK-SPEC-DIRECTORY-LOOP-LINK" type="refines" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="REQ-LOOP-LINK" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CLI-LINK-SPEC-DIRECTORY-LOOP-RELINK" type="refines" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="REQ-LOOP-RELINK" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-LINK-SPEC-DIRECTORY-CORE-SPEC-DISCOVERY" type="dependsOn" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="REQ-CORE-SPEC-DISCOVERY" status="draft" createdBy="rqml"/>
+    <edge id="E-MIT-CLI-LINK-SPEC-DIRECTORY-RISK-DRIFT" type="mitigates" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="RISK-DRIFT" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-STORE-READ" type="implements" from="packages/core/src/check/verdict.ts#checkDocument" fromKind="code" fromTitle="The check reads the baseline store with the reader of the link operations and fails where it cannot be read" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-STORE-READ-ENTRY" type="implements" from="packages/core/src/check/drift.ts#filesystemResolver" fromKind="code" fromTitle="An entry counts under the edge's own identifier, and one that cannot be read makes the link changed" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-STORE-READ-MCP" type="implements" from="packages/mcp/src/tools.ts#callTool" fromKind="code" fromTitle="rqml_check carries the finding on a baseline store that cannot be read" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-STORE-READ" type="verifiedBy" from="REQ-CORE-CHECK-STORE-READ" to="packages/core/test/check-store.test.ts" toKind="test" toTitle="The check and a baseline store in each state, at every level" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-STORE-READ-CLI" type="verifiedBy" from="REQ-CORE-CHECK-STORE-READ" to="packages/cli/test/check-store.test.ts" toKind="test" toTitle="rqml check: exit code and finding for a baseline store in each state" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-STORE-READ-PARITY" type="verifiedBy" from="REQ-CORE-CHECK-STORE-READ" to="packages/mcp/test/check-parity.test.ts" toKind="test" toTitle="Library, CLI and MCP agree on a baseline store in each state, and each names one that cannot be read" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-LINK-SPEC-DIRECTORY" type="implements" from="packages/cli/src/commands/link.ts#runLink" fromKind="code" fromTitle="rqml link names the spec file to the library and writes each path as the address from the spec's directory" to="REQ-CLI-LINK-SPEC-DIRECTORY" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-LINK-SPEC-DIRECTORY-ADDRESS" type="implements" from="packages/core/src/link/index.ts#addressFrom" fromKind="code" fromTitle="A path typed in one directory, written as the address from the directory of the spec file" to="REQ-CLI-LINK-SPEC-DIRECTORY" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-LINK-SPEC-DIRECTORY-FORM" type="implements" from="packages/core/src/edit/link.ts#endpointForm" fromKind="code" fromTitle="How an endpoint reads by its form: identifier, address or path" to="REQ-CLI-LINK-SPEC-DIRECTORY" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-LINK-SPEC-DIRECTORY" type="verifiedBy" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="packages/cli/test/link-directory.test.ts" toKind="test" toTitle="rqml link run in a subdirectory, in the parent directory and with --base-dir" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-LINK-SPEC-DIRECTORY-ADDRESS" type="verifiedBy" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="packages/core/test/address-from.test.ts" toKind="test" toTitle="The address of a path from another directory" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->

@@ -436,10 +436,25 @@ per `implements` edge. That file is what lets `check` tell you code *changed*.
 Without it, drift detection silently falls back to "does this file still exist",
 and a rewritten implementation sails through green.
 
-There is no warning for this. No note, no non-zero code, no hint in the output —
-a missing file, an unreadable file, and invalid JSON all look identical to "this
-project has no baseline". It is the single highest-impact CI pitfall, precisely
-because the build looks like it is protecting you.
+There is no warning for a baseline that is **missing**. No note, no non-zero
+code, no hint in the output: the project looks like one that never recorded a
+baseline. It is the single highest-impact CI pitfall, precisely because the build
+looks like it is protecting you.
+
+A baseline that is there and **cannot be read** is another matter: the check
+fails. A file left with merge conflict markers, an empty file, JSON that is not an
+object, or a file the build may not open gives the finding
+`unreadable-baseline-store` and exit `2` at every level, whether or not any
+linked file changed. An entry that is not in a form the CLI reads makes its link
+`changed-implementation`.
+
+:::caution Changed in `@rqml/cli` 0.12.5
+Earlier versions took a baseline file they could not read for no baseline at all,
+and passed. A build pinned to an earlier version still does. If the first run on
+0.12.5 fails with `unreadable-baseline-store` and no change to the code, the file
+was already broken: repair it, most often by resolving the merge that left its
+markers in it.
+:::
 
 ```bash
 # Run these from the directory that contains requirements.rqml.
@@ -463,10 +478,12 @@ and none of them gitignores it. Two consequences worth knowing:
 
 - **The baseline is read from the spec's own directory**, always
   `<dir containing the spec>/.rqml/baseline.json` — never from the working
-  directory. That is a good property (the verdict is the same wherever CI runs
-  from), but it also means `rqml link` run from a package subdirectory writes an
-  orphaned baseline the gate will never read. Run `link` from the directory that
-  holds the spec.
+  directory. The verdict is the same wherever CI runs from. `rqml link` writes it
+  there as well, wherever you run it: a path you type is read from where you
+  stand, and written into the spec as the address from the spec's directory.
+  Before `@rqml/cli` 0.12.5, `link` run in a subdirectory wrote a second baseline
+  file there that the gate never read; if you find a `.rqml/baseline.json` in a
+  directory without a spec, it is one of those, and nothing reads it.
 - **Only `implements` edges are hashed.** A `verifiedBy` edge to a test file gets
   no baseline entry and is never drift-checked. Test linkage is enforced
   structurally — "a test link exists" — through the coverage classes at `strict`,
@@ -816,6 +833,7 @@ lists every code link if you need to look one up.
 | `unresolved-local-ref`, duplicate id, bad `rqml:` locator, exit `1` | Referential integrity: an id that does not exist, or two that clash | Fix the reference. These live in code, not the XSD — your editor's XML validator will not catch them |
 | `missing-implementation`, exit `2` | An `implements` edge points at a file that is not there | The file moved: `rqml link <REQ-ID> <new-path> --update`. Or check the path's *case* — CI is case-sensitive even if your laptop is not |
 | `changed-implementation`, exit `2` | Linked code no longer matches the hash recorded when it was linked | Unintentional: fix the code or negotiate a spec change. Intentional: `rqml link --refresh <edge-id>`, and commit the baseline in the same pull request |
+| `unreadable-baseline-store`, exit `2` | `.rqml/baseline.json` beside the spec is there and cannot be read: merge conflict markers, invalid JSON, JSON that is not an object, or no permission. No linked file was compared with its hash this run | Repair the file. After a merge, resolve its conflict by keeping the entries of both sides, then `rqml link --refresh <edge-id>` for any edge you are not sure of. Do not delete the file: that passes, and disarms the gate |
 | `unverified-requirement`, `strict` only | A requirement has no verification edge | `rqml link <REQ-ID> ./<test-path> --type verifiedBy` — the leading `./` is required, or a bare filename is read as an artifact id |
 | `uncovered-goal`, `strict` only | A goal or quality goal that no requirement satisfies | Add a `satisfies` edge, or drop the goal |
 | `orphan-requirement`, `strict` only | A requirement with no outgoing `satisfies` edge to a goal, quality goal, scenario, misuse case, or edge case | Add a `satisfies` edge to one of those — no other edge type clears it — or reconsider why the requirement exists |

@@ -454,6 +454,14 @@ export async function callTool(
       // (REQ-CORE-CHECK-VERDICT); nothing here looks at the level again.
       const { check } = await import("@rqml/core/check");
       const result = check({ xml, baseDir, strictness: level });
+      // This answer names the links that drifted and holds no other finding.
+      // A baseline store that cannot be read is no link, so its finding is
+      // carried as the library returned it: without it the answer would be a
+      // failure with no reason (REQ-CORE-CHECK-STORE-READ). It is there only
+      // where the store cannot be read.
+      const store = result.diagnostics.find(
+        (d) => d.source === "drift" && d.rule === "unreadable-baseline-store",
+      );
       return {
         verdict: result.verdict,
         strictness: result.strictness,
@@ -462,6 +470,7 @@ export async function callTool(
         drift: result.drift,
         contextChanged: result.contextChanged,
         coverage: result.coverage,
+        ...(store !== undefined ? { baselineStore: store } : {}),
       };
     }
     case "rqml_trace": {

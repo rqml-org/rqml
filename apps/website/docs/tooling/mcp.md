@@ -71,6 +71,14 @@ but whose named `#fragment` did not, which is advisory rather than drift except
 at `strictness: "certified"` (see
 [Fragment scope](./cli.md#fragment-scope)).
 
+Where the baseline store of the project is there and cannot be read (merge
+conflict markers, text that is not JSON, JSON that is not an object, a file that
+cannot be opened), `rqml_check` answers `verdict: "fail"` at every level and adds
+one field, `baselineStore`: the finding as the library returned it, with `rule:
+"unreadable-baseline-store"` and a `message` that names the file and the reason.
+The field is absent in every other answer. `drift` then lists the linked files
+that are missing and no other. Before 0.9.5 the tool passed in this case.
+
 ## Connecting an agent
 
 Most MCP clients are configured with a server entry that launches the binary over

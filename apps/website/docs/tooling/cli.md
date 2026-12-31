@@ -60,7 +60,7 @@ drift baseline are covered in the [Migration guide](/docs/migration).
 |------|---------|
 | `--json` | Emit machine-readable JSON (for `status`, `check`, `validate`, `link`, `show`, `impact`, `matrix`) — for control loops and editor hooks |
 | `--strictness <level>` | `relaxed` · `standard` · `strict` · `certified` — how aggressively `check` gates. Without it, `check` runs at the level the project declares in `AGENTS.md`, or at `standard` when none is declared; `lint` defaults to `standard` |
-| `--base-dir <dir>` | Where spec discovery starts (and the `--workspace` root); code links resolve against the spec's own directory |
+| `--base-dir <dir>` | Where spec discovery starts (and the `--workspace` root), and where a path given to `link` is read from; code links resolve against the spec's own directory |
 | `--workspace`, `--all` | Run `validate` / `status` / `check` across every spec in the repository, with one aggregated exit code (non-zero if any unit fails) — see the [Monorepo guide](/docs/monorepo) |
 | `--ignore <names>` | Comma-separated directory names to skip during `--workspace` discovery |
 | `--spec <path>` | Explicit spec file, for any command. Required by `link`, `show`, and `impact`, whose positional argument is an artifact id rather than a path; for the commands that take a path positionally it is an equivalent spelling, and giving both a positional and a *different* `--spec` is an error rather than one silently winning |
@@ -115,6 +115,22 @@ rqml check                                             # the gate — must exit 
 - It refuses a spec file that is not UTF-8, and a `file:` address that this
   machine cannot read as the address of a file. Nothing is written in either
   case.
+- It works against the **directory of the spec file**, as `check` does, wherever
+  you run it. A path you type is read from where you stand (or from
+  `--base-dir`), and written into the spec as the address that names the same
+  file from the spec's directory: in a subdirectory `src`, `rqml link ./a.ts
+  REQ-PAY-001` writes `src/a.ts`. The baseline goes into the
+  `.rqml/baseline.json` beside the spec and nowhere else. An identifier, an
+  address with a scheme (`file:src/a.ts`) and an absolute path are written as
+  you gave them. The new address of `--update` is never an identifier, so a
+  bare file name there (`rqml link REQ-PAY-001 capture.ts --update`) is a path
+  as well, read from where you stand. In a new link a bare name is an
+  identifier, as before: write `./capture.ts` for the file.
+  Before 0.12.5 the command used the directory it was run in for
+  both, so a link made in a subdirectory named no file the check could find. A
+  script that changes into a subdirectory and gives paths as they read from the
+  spec's directory must now give them from where it stands, or pass `--base-dir`
+  with the spec's directory.
 
 All of this is the library's: `rqml link` calls the operations of
 [`@rqml/core/link`](./core.md#a-link-together-with-its-baseline), as the MCP
@@ -216,6 +232,23 @@ Both forms are deliberately **edge-scoped**: nothing else is re-hashed, so
 unrelated drift is never silently blessed along the way.
 
 Without a baseline, drift detection falls back to existence checks only.
+
+A baseline file that is there and **cannot be read** fails the check, at every
+level, with the finding `unreadable-baseline-store` and exit `2`: a file with
+merge conflict markers in it, an empty file, JSON that is not an object, a file
+that cannot be opened. The finding names the file and the reason. Linked files
+that are missing are still reported; nothing is said of the others, since what
+they were compared with is not known. `rqml link` refuses the same files, so the
+command and the gate agree on what a readable baseline is. Before 0.12.5 the
+check took such a file for no baseline, and passed.
+
+An entry the CLI cannot read makes its link `changed-implementation`, whatever
+kind of value it is. Before 0.12.5 that held for a text in an unknown form alone:
+a number, an object, a list or `null` in the place of an entry was dropped, and
+the link passed as one without a baseline.
+
+A baseline file that is **not there** is a project that has recorded no baseline.
+That includes a symbolic link in its place that leads nowhere.
 
 ### Fragment scope
 
