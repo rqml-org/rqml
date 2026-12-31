@@ -1,26 +1,41 @@
-import { checkIntegrity } from "../analyze/integrity.js";
-import type { ReqStatus, TraceEdge, TraceType } from "../model/types.js";
-import { parse } from "../parse/parse.js";
+import type { ReqStatus, RqmlDocument, TraceEdge, TraceType } from "../model/types.js";
 import {
   formatConfidence,
   formatEndpointRef,
   normalizeExternalUri,
 } from "../trace/endpoint.js";
 import { declaredIdIndex } from "../trace/index.js";
-import { maskComments } from "./comments.js";
+import {
+  type Done,
+  type Layout,
+  type Located,
+  addIn,
+  addInRoot,
+  locate,
+  readDocument,
+  removeLocated,
+  replaceLocated,
+  sectionsNamed,
+} from "./element.js";
+import type { AttributeSpan, ElementSpan } from "./markup.js";
 
 /**
  * Mechanical trace-link recording (REQ-LOOP-LINK) and maintenance
  * (REQ-LOOP-RELINK): append a schema-valid trace edge of any type between two
- * endpoints, or repoint an existing implements/verifiedBy edge's external
- * locator in place.
+ * endpoints, repoint the external locator of an existing implements or
+ * verifiedBy edge, or take an edge out.
  *
- * The edits are textual — an edge block is inserted before `</trace>`, or one
- * locator element is replaced within its edge — rather than a parse/serialize
- * round-trip, so XML comments and hand formatting in the spec survive
- * untouched. The result is re-parsed and integrity-checked before being
- * returned; XSD validation is left to the caller, which keeps this entry
- * WASM-free.
+ * The edits are textual, so XML comments and hand formatting in the spec
+ * survive untouched. Each goes through the element edits (edit/element.ts): an
+ * append is the add of one element at the end of the trace section, a repoint
+ * changes the edge that the scan of the markup finds under its id, and each is
+ * read back before it is returned (REQ-CORE-LINK-CONFIRMED, ADR-0027). Text
+ * that only looks like the trace section or like the edge, in a comment, a
+ * CDATA section or a processing instruction, is never taken for it.
+ *
+ * XSD validation is left to the caller, which keeps this entry WASM-free. The
+ * operations that validate, write the spec file and record the baseline are in
+ * `@rqml/core/link` (REQ-CORE-LINK-BASELINE).
  */
 
 /** Every trace relationship the schema defines, as a runtime list. */
@@ -93,6 +108,22 @@ function escapeAttr(value: string): string {
 
 function escapeText(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/**
+ * A text that is to stand in an attribute, as it reads: every run of white
+ * space is one space, as the requirement edits write an attribute (ADR-0026).
+ * A line break written into an attribute value is read as a space by an XML
+ * processor and as a line break by the library's parser, so the read-back
+ * could not tell what another reader will see (ADR-0028).
+ */
+function oneLine(value: string): string {
+  return value.replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
+}
+
+/** A text of several lines as it stands in the document: with its line ends. */
+function linesOf(value: string, layout: Layout): string {
+  return escapeText(value).replace(/\r\n?|\n/g, layout.newline);
 }
 
 type Endpoint = { kind: "local"; id: string } | { kind: "external"; uri: string };
@@ -229,8 +260,8 @@ function deriveEdgeId(
 
 function locatorXml(endpoint: Endpoint, kind?: string, title?: string): string {
   if (endpoint.kind === "local") return `<local id="${endpoint.id}"/>`;
-  const kindAttr = kind !== undefined ? ` kind="${escapeAttr(kind)}"` : "";
-  const titleAttr = title !== undefined ? ` title="${escapeAttr(title)}"` : "";
+  const kindAttr = kind !== undefined ? ` kind="${escapeAttr(oneLine(kind))}"` : "";
+  const titleAttr = title !== undefined ? ` title="${escapeAttr(oneLine(title))}"` : "";
   return `<external uri="${escapeAttr(endpoint.uri)}"${kindAttr}${titleAttr}/>`;
 }
 
@@ -242,7 +273,7 @@ function edgeMetaAttrs(request: LinkRequest): string {
       ? [`confidence="${formatConfidence(request.confidence)}"`]
       : []),
     `status="${status}"`,
-    `createdBy="${escapeAttr(createdBy)}"`,
+    `createdBy="${escapeAttr(oneLine(createdBy))}"`,
     ...(request.tags !== undefined && request.tags.length > 0
       ? [`tags="${escapeAttr(request.tags.join(" "))}"`]
       : []),
@@ -259,26 +290,35 @@ function requestKind(request: LinkRequest): string | undefined {
   return request.kind ?? defaultKind;
 }
 
-/** Nested 2.1.0 edge block. */
-function edgeBlock(
+/**
+ * The text of a new edge, from its opening tag to its end. `indent` is the
+ * indentation of the line the edge comes to stand on: the first line is
+ * written without it, since the add puts it there, and the lines inside the
+ * edge are written one step further in, with the line ends of the document.
+ */
+type EdgeText = (
   request: LinkRequest,
   from: Endpoint,
   to: Endpoint,
   edgeId: string,
   indent: string,
-): string {
+  layout: Layout,
+) => string;
+
+/** Nested 2.1.0 edge block. */
+const edgeBlock: EdgeText = (request, from, to, edgeId, indent, layout) => {
   const kind = requestKind(request);
-  const lines = [
-    `${indent}<edge id="${edgeId}" type="${request.type}" ${edgeMetaAttrs(request)}>`,
-    `${indent}  <from><locator>${locatorXml(from, kind, request.title)}</locator></from>`,
-    `${indent}  <to><locator>${locatorXml(to, kind, request.title)}</locator></to>`,
+  const inner = indent + layout.step;
+  return [
+    `<edge id="${edgeId}" type="${request.type}" ${edgeMetaAttrs(request)}>`,
+    `${inner}<from><locator>${locatorXml(from, kind, request.title)}</locator></from>`,
+    `${inner}<to><locator>${locatorXml(to, kind, request.title)}</locator></to>`,
     ...(request.notes !== undefined
-      ? [`${indent}  <notes>${escapeText(request.notes)}</notes>`]
+      ? [`${inner}<notes>${linesOf(request.notes, layout)}</notes>`]
       : []),
     `${indent}</edge>`,
-  ];
-  return lines.join("\n");
-}
+  ].join(layout.newline);
+};
 
 /** One compact endpoint as attribute text: value plus its hint attributes. */
 function compactEndpointAttrs(
@@ -290,50 +330,14 @@ function compactEndpointAttrs(
   const parts = [`${side}="${escapeAttr(formatEndpointRef(endpoint))}"`];
   // Hints apply to the external endpoint (matching the 2.1.0 emission).
   if (endpoint.kind === "external") {
-    if (kind !== undefined) parts.push(`${side}Kind="${escapeAttr(kind)}"`);
-    if (title !== undefined) parts.push(`${side}Title="${escapeAttr(title)}"`);
+    if (kind !== undefined) parts.push(`${side}Kind="${escapeAttr(oneLine(kind))}"`);
+    if (title !== undefined) parts.push(`${side}Title="${escapeAttr(oneLine(title))}"`);
   }
   return parts.join(" ");
 }
 
-/**
- * Canonical compact open tag rebuilt from a model edge — used when repointing
- * a compact edge in place (REQ-LOOP-RELINK on 2.2.0 documents).
- */
-function compactOpenTag(edge: TraceEdge, selfClosing: boolean): string {
-  const parts = [`id="${edge.id}"`, `type="${edge.type}"`];
-  for (const side of ["from", "to"] as const) {
-    const loc = edge[side];
-    parts.push(`${side}="${escapeAttr(formatEndpointRef(loc))}"`);
-    if (loc.hintKind !== undefined) {
-      parts.push(`${side}Kind="${escapeAttr(loc.hintKind)}"`);
-    }
-    if (loc.title !== undefined) parts.push(`${side}Title="${escapeAttr(loc.title)}"`);
-  }
-  if (edge.confidence !== undefined) {
-    parts.push(`confidence="${formatConfidence(edge.confidence)}"`);
-  }
-  if (edge.status !== undefined) parts.push(`status="${edge.status}"`);
-  if (edge.createdBy !== undefined) {
-    parts.push(`createdBy="${escapeAttr(edge.createdBy)}"`);
-  }
-  if (edge.createdAt !== undefined) {
-    parts.push(`createdAt="${escapeAttr(edge.createdAt)}"`);
-  }
-  if (edge.tags && edge.tags.length > 0) {
-    parts.push(`tags="${escapeAttr(edge.tags.join(" "))}"`);
-  }
-  return `<edge ${parts.join(" ")}${selfClosing ? "/>" : ">"}`;
-}
-
 /** Compact 2.2.0 edge (RFC-0003): canonical attribute order, one line unless notes. */
-function compactEdgeBlock(
-  request: LinkRequest,
-  from: Endpoint,
-  to: Endpoint,
-  edgeId: string,
-  indent: string,
-): string {
+const compactEdgeBlock: EdgeText = (request, from, to, edgeId, indent, layout) => {
   const kind = requestKind(request);
   const attrs = [
     `id="${edgeId}"`,
@@ -342,25 +346,31 @@ function compactEdgeBlock(
     compactEndpointAttrs("to", to, kind, request.title),
     edgeMetaAttrs(request),
   ].join(" ");
-  const open = `${indent}<edge ${attrs}`;
+  const open = `<edge ${attrs}`;
   if (request.notes === undefined) return `${open}/>`;
   return [
     `${open}>`,
-    `${indent}  <notes>${escapeText(request.notes)}</notes>`,
+    `${indent}${layout.step}<notes>${linesOf(request.notes, layout)}</notes>`,
     `${indent}</edge>`,
-  ].join("\n");
-}
-
-/** Start-of-line offset and leading whitespace of the line containing `index`. */
-function lineInfo(xml: string, index: number): { start: number; indent: string } {
-  const start = xml.lastIndexOf("\n", index - 1) + 1;
-  const prefix = xml.slice(start, index);
-  return { start, indent: /^[ \t]*$/.test(prefix) ? prefix : "" };
-}
+  ].join(layout.newline);
+};
 
 function validateExtras(request: LinkRequest): string | undefined {
   if (!TRACE_TYPES.includes(request.type)) {
     return `unknown trace type "${request.type}"`;
+  }
+  // Held at run time as well: a caller without types may hand in anything,
+  // and a value of another kind is a refusal and not an exception further on.
+  for (const name of ["kind", "title", "notes", "createdBy"] as const) {
+    if (request[name] !== undefined && typeof request[name] !== "string") {
+      return `${name} is given as a text`;
+    }
+  }
+  if (
+    request.tags !== undefined &&
+    !(Array.isArray(request.tags) && request.tags.every((tag) => typeof tag === "string"))
+  ) {
+    return "tags are given as a list of texts";
   }
   if (request.status !== undefined && !STATUSES.includes(request.status)) {
     return `unknown status "${request.status}" (${STATUSES.join("|")})`;
@@ -386,53 +396,102 @@ function validateExtras(request: LinkRequest): string | undefined {
   return undefined;
 }
 
+// ---------------------------------------------------------------------------
+// The read-back of the typed model (ADR-0027, point 6)
+// ---------------------------------------------------------------------------
+
+type Failure = { ok: false; error: string };
+
+const fail = (error: string): Failure => ({ ok: false, error });
+
+function failed(value: object): value is Failure {
+  return "error" in value;
+}
+
+const NO_REQUEST = "the request is not an object with the fields this edit needs";
+
+function isRequest(request: unknown): boolean {
+  return typeof request === "object" && request !== null;
+}
+
+/** Two values of the typed model that read alike. The model is plain data. */
+function sameData(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Two texts that read alike, every run of white space taken as one space. */
+function sameText(a: string | undefined, b: string | undefined): boolean {
+  const collapse = (text: string | undefined) =>
+    (text ?? "").replace(/[ \t\r\n]+/g, " ").replace(/^ | $/g, "");
+  return collapse(a) === collapse(b);
+}
+
+/** Whether a locator of the typed model is the endpoint that was asked for. */
+function isEndpoint(
+  locator: TraceEdge["from"],
+  endpoint: Endpoint,
+  kind: string | undefined,
+  title: string | undefined,
+): boolean {
+  if (endpoint.kind === "local") {
+    return locator.kind === "local" && locator.id === endpoint.id;
+  }
+  return (
+    locator.kind === "external" &&
+    normalizeExternalUri(locator.uri) === normalizeExternalUri(endpoint.uri) &&
+    sameText(locator.hintKind, kind) &&
+    sameText(locator.title, title)
+  );
+}
+
+/** The edges of a document other than one, in their order. */
+function edgesBut(document: RqmlDocument, edgeId: string): TraceEdge[] {
+  return document.trace.filter((edge) => edge.id !== edgeId);
+}
+
 /**
  * Append a trace edge to the document text. Deterministic: the same document
  * and request always produce the same edge id and output — which is why the
  * provenance stamp is status/createdBy, never a createdAt timestamp.
  */
 export function appendTraceEdge(xml: string, request: LinkRequest): LinkResult {
-  const parsed = parse(xml);
-  if (!parsed.ok) {
-    return { ok: false, error: `document does not parse: ${parsed.error.message}` };
-  }
+  if (!isRequest(request)) return fail(NO_REQUEST);
+  const reading = readDocument(xml);
+  if (failed(reading)) return reading;
   const extrasError = validateExtras(request);
-  if (extrasError !== undefined) return { ok: false, error: extrasError };
+  if (extrasError !== undefined) return fail(extrasError);
+  if (typeof request.from !== "string" || typeof request.to !== "string") {
+    return fail("the two endpoints of the link are each named by a text");
+  }
 
-  const idIndex = declaredIdIndex(parsed.document);
+  const idIndex = declaredIdIndex(reading.document);
   const declared = (id: string) => idIndex.has(id);
   const fromResult = classifyEndpoint(request.from, declared);
-  if (!fromResult.ok) return { ok: false, error: `from endpoint: ${fromResult.error}` };
+  if (!fromResult.ok) return fail(`from endpoint: ${fromResult.error}`);
   const toResult = classifyEndpoint(request.to, declared);
-  if (!toResult.ok) return { ok: false, error: `to endpoint: ${toResult.error}` };
+  if (!toResult.ok) return fail(`to endpoint: ${toResult.error}`);
 
   const oriented = orient(request.type, fromResult.endpoint, toResult.endpoint);
-  if (!oriented.ok) return { ok: false, error: oriented.error };
+  if (!oriented.ok) return fail(oriented.error);
   const { from, to } = oriented;
   if (from.kind !== "local" && to.kind !== "local") {
-    return {
-      ok: false,
-      error: "at least one endpoint must be a declared artifact in this document",
-    };
+    return fail("at least one endpoint must be a declared artifact in this document");
   }
   if (
     (request.kind !== undefined || request.title !== undefined) &&
     from.kind !== "external" &&
     to.kind !== "external"
   ) {
-    return { ok: false, error: "kind and title hints apply to an external endpoint" };
+    return fail("kind and title hints apply to an external endpoint");
   }
 
   let edgeId: string;
   if (request.edgeId !== undefined) {
-    if (!ID_PATTERN.test(request.edgeId)) {
-      return {
-        ok: false,
-        error: `edge id "${request.edgeId}" does not match the RQML id pattern`,
-      };
+    if (typeof request.edgeId !== "string" || !ID_PATTERN.test(request.edgeId)) {
+      return fail(`edge id "${request.edgeId}" does not match the RQML id pattern`);
     }
     if (idIndex.has(request.edgeId)) {
-      return { ok: false, error: `edge id "${request.edgeId}" is already declared` };
+      return fail(`edge id "${request.edgeId}" is already declared`);
     }
     edgeId = request.edgeId;
   } else {
@@ -441,55 +500,73 @@ export function appendTraceEdge(xml: string, request: LinkRequest): LinkResult {
 
   // 2.0.1/2.1.0 documents get the nested block their schema expects; 2.2.0
   // and later get the compact form (RFC-0003).
-  const legacyDoc =
-    parsed.document.version === "2.0.1" || parsed.document.version === "2.1.0";
-  const block = legacyDoc ? edgeBlock : compactEdgeBlock;
+  const { version } = reading.document;
+  const block = version === "2.0.1" || version === "2.1.0" ? edgeBlock : compactEdgeBlock;
 
-  // Anchors are located on comment-masked text so a "</trace>" or
-  // "<governance" inside an XML comment can never misplace the edit.
-  const masked = maskComments(xml);
-  let updated: string;
-  let edgeXml: string;
-  const closeIdx = masked.lastIndexOf("</trace>");
-  if (closeIdx >= 0) {
-    const { start, indent } = lineInfo(xml, closeIdx);
-    edgeXml = block(request, from, to, edgeId, `${indent}  `);
-    updated = `${xml.slice(0, start)}${edgeXml}\n${xml.slice(start)}`;
-  } else {
-    // No trace section yet: create one in its fixed position, before
-    // governance when present, else before the document close.
-    const anchorIdx = (() => {
-      const gov = masked.indexOf("<governance");
-      return gov >= 0 ? gov : masked.lastIndexOf("</rqml>");
-    })();
-    if (anchorIdx < 0) return { ok: false, error: "no </rqml> close tag found" };
-    const { start, indent } = lineInfo(xml, anchorIdx);
-    const sectionIndent = indent === "" ? "  " : indent;
-    edgeXml = block(request, from, to, edgeId, `${sectionIndent}  `);
-    const section = `${sectionIndent}<trace>\n${edgeXml}\n${sectionIndent}</trace>\n`;
-    updated = `${xml.slice(0, start)}${section}${xml.slice(start)}`;
+  const sections = sectionsNamed(reading, "trace");
+  if (sections > 1) {
+    return fail(
+      `the document holds ${sections} trace sections; a link is added to the one a document has`,
+    );
   }
+  // A status that the request states is the caller's word for it. Without one
+  // the edge is a draft, and the element add holds it to that.
+  const statusWithText = request.status !== undefined;
+  let edgeXml = "";
+  const added =
+    sections === 1
+      ? addIn(
+          reading,
+          { lastInSection: "trace" },
+          ({ indent, layout }) => {
+            edgeXml = block(request, from, to, edgeId, indent, layout);
+            return edgeXml;
+          },
+          statusWithText,
+        )
+      : // No trace section yet: the section comes with its first edge, as one
+        // element, in its place among the sections of the root.
+        addInRoot(
+          reading,
+          "governance",
+          ({ indent, layout }) => {
+            const inner = indent + layout.step;
+            edgeXml = block(request, from, to, edgeId, inner, layout);
+            return ["<trace>", `${inner}${edgeXml}`, `${indent}</trace>`].join(
+              layout.newline,
+            );
+          },
+          statusWithText,
+        );
+  if (failed(added)) return added;
 
-  const before = checkIntegrity(xml).length;
-  const reparsed = parse(updated);
-  if (!reparsed.ok) {
-    return {
-      ok: false,
-      error: `edit produced an unparseable document: ${reparsed.error.message}`,
-    };
-  }
-  if (checkIntegrity(updated).length > before) {
-    return {
-      ok: false,
-      error: "edit introduced an integrity violation; document left unchanged",
-    };
+  // The element is confirmed. Now the typed model: one more edge, which reads
+  // as the request asked, and every other edge as before.
+  const written = added.document.trace.filter((edge) => edge.id === edgeId);
+  const edge = written[0];
+  const kind = requestKind(request);
+  const asAsked =
+    edge !== undefined &&
+    written.length === 1 &&
+    edge.type === request.type &&
+    isEndpoint(edge.from, from, kind, request.title) &&
+    isEndpoint(edge.to, to, kind, request.title) &&
+    edge.status === (request.status ?? "draft") &&
+    sameText(edge.createdBy, request.createdBy ?? "rqml") &&
+    edge.confidence === request.confidence &&
+    sameData(edge.tags ?? [], request.tags ?? []) &&
+    sameText(edge.notes, request.notes);
+  if (!asAsked || !sameData(edgesBut(added.document, edgeId), reading.document.trace)) {
+    return fail(
+      `could not confirm the new edge "${edgeId}": read back, the trace section does not hold it as the request asked, beside the edges it held; nothing changed`,
+    );
   }
 
   return {
     ok: true,
-    xml: updated,
+    xml: added.xml,
     edgeId,
-    edgeXml: edgeXml.trim(),
+    edgeXml,
     from: from.kind === "local" ? from.id : from.uri,
     to: to.kind === "local" ? to.id : to.uri,
   };
@@ -513,158 +590,299 @@ export type UpdateLinkResult =
   | { ok: true; xml: string; edgeId: string; edgeXml: string; previousUri: string }
   | { ok: false; error: string };
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** One change to the text of an element: these characters go, this text comes. */
+interface Splice {
+  start: number;
+  end: number;
+  text: string;
 }
 
-const EXTERNAL_ELEMENT = /<external\b[^>]*(?:\/>|>[\s\S]*?<\/external>)/g;
+/** An attribute value as it is written between the quotes of its attribute. */
+function quoted(value: string, quote: '"' | "'"): string {
+  const escaped = value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  return quote === '"'
+    ? escaped.replace(/"/g, "&quot;")
+    : escaped.replace(/'/g, "&apos;");
+}
 
 /**
- * Replace the external locator of an existing `implements`/`verifiedBy` edge
- * (REQ-LOOP-RELINK). Only the locator element changes; the edge id, type,
- * orientation, and everything else in the document are left untouched.
- * Deterministic: the same document and request always produce the same output.
+ * The changes that give an attribute a value: in place where the tag has the
+ * attribute, otherwise written after the attribute `after` of the same tag.
  */
-export function updateTraceEdge(
-  xml: string,
-  request: UpdateLinkRequest,
-): UpdateLinkResult {
-  const parsed = parse(xml);
-  if (!parsed.ok) {
-    return { ok: false, error: `document does not parse: ${parsed.error.message}` };
+function setAttribute(
+  attributes: Map<string, AttributeSpan>,
+  name: string,
+  value: string,
+  after: AttributeSpan,
+): Splice {
+  const span = attributes.get(name);
+  if (span !== undefined) {
+    return {
+      start: span.valueStart,
+      end: span.valueEnd,
+      text: quoted(value, span.quote),
+    };
   }
-  if (request.uri.trim() === "") {
-    return { ok: false, error: "locator uri must not be empty" };
-  }
+  const at = after.valueEnd + 1;
+  return { start: at, end: at, text: ` ${name}="${quoted(value, '"')}"` };
+}
 
-  const edgeId = request.edgeId ?? legacyEdgeId(request.type, request.artifactId);
-  const edge: TraceEdge | undefined = parsed.document.trace.find((e) => e.id === edgeId);
-  if (edge === undefined) {
-    return {
-      ok: false,
-      error:
-        request.edgeId !== undefined
-          ? `no trace edge with id "${edgeId}" exists`
-          : `no trace edge with the derived id "${edgeId}" exists; pass --id for an explicitly named edge`,
-    };
+/**
+ * The changes that give a locator the kind and the title of a request, where
+ * the request gives them. `locator` is the attribute that holds the address:
+ * a hint that the tag does not have yet is written after it, the kind first.
+ */
+function hints(
+  attributes: Map<string, AttributeSpan>,
+  kindName: string,
+  titleName: string,
+  request: UpdateLinkRequest,
+  locator: AttributeSpan,
+): Splice[] {
+  const splices: Splice[] = [];
+  const kindAt =
+    request.kind === undefined
+      ? undefined
+      : setAttribute(attributes, kindName, oneLine(request.kind), locator);
+  if (kindAt !== undefined) splices.push(kindAt);
+  if (request.title !== undefined) {
+    const anchor = attributes.get(kindName) ?? locator;
+    const titleAt = setAttribute(attributes, titleName, oneLine(request.title), anchor);
+    // Both new, so both at one place: one text, the kind before the title.
+    if (
+      kindAt !== undefined &&
+      kindAt.start === kindAt.end &&
+      titleAt.start === kindAt.start
+    ) {
+      kindAt.text += titleAt.text;
+    } else {
+      splices.push(titleAt);
+    }
   }
-  if (edge.type !== request.type) {
-    return {
-      ok: false,
-      error: `edge "${edgeId}" has type "${edge.type}", not "${request.type}"`,
-    };
-  }
+  return splices;
+}
+
+/** Every element named `name` inside an element, at any depth. */
+function descendants(element: ElementSpan, name: string): ElementSpan[] {
+  return element.children.flatMap((child) => [
+    ...(child.name === name ? [child] : []),
+    ...descendants(child, name),
+  ]);
+}
+
+/** The edge of the typed model under an id, with its two sides told apart. */
+function sidesOf(edge: TraceEdge) {
+  const side =
+    edge.from.kind === "external"
+      ? "from"
+      : edge.to.kind === "external"
+        ? "to"
+        : undefined;
   const local =
     edge.from.kind === "local"
       ? edge.from
       : edge.to.kind === "local"
         ? edge.to
         : undefined;
+  const external = side === undefined ? undefined : edge[side];
+  return {
+    side,
+    local,
+    external: external?.kind === "external" ? external : undefined,
+  } as const;
+}
+
+/**
+ * Replace the external locator of an existing `implements`/`verifiedBy` edge
+ * (REQ-LOOP-RELINK). Only the value of the attribute that holds the locator
+ * changes, and a kind or a title where the request gives one; the edge id,
+ * type, orientation, and everything else in the document are left untouched.
+ * Deterministic: the same document and request always produce the same output.
+ */
+export function updateTraceEdge(
+  xml: string,
+  request: UpdateLinkRequest,
+): UpdateLinkResult {
+  if (!isRequest(request)) return fail(NO_REQUEST);
+  const reading = readDocument(xml);
+  if (failed(reading)) return reading;
+  if (typeof request.uri !== "string" || request.uri.trim() === "") {
+    return fail("locator uri must not be empty");
+  }
+  if (typeof request.artifactId !== "string") {
+    return fail("the artifact that the edge links is named by its id");
+  }
+  for (const name of ["edgeId", "kind", "title"] as const) {
+    if (request[name] !== undefined && typeof request[name] !== "string") {
+      return fail(`${name} is given as a text`);
+    }
+  }
+  if (/\s/.test(request.uri.trim())) {
+    return fail(
+      `locator uri "${request.uri.trim()}" contains whitespace; percent-encode it (%20)`,
+    );
+  }
+  // Said here as the append says it, and not left to the read-back to find.
+  if (request.uri.trim().toLowerCase().startsWith("rqml:")) {
+    return fail(
+      "rqml: document locators are not supported by link yet; author the doc locator in the trace section directly",
+    );
+  }
+  if (request.type !== "implements" && request.type !== "verifiedBy") {
+    return fail("a repoint maintains implements and verifiedBy edges only");
+  }
+
+  const edgeId = request.edgeId ?? legacyEdgeId(request.type, request.artifactId);
+  const edge = reading.document.trace.find((e) => e.id === edgeId);
+  if (edge === undefined) {
+    return fail(
+      request.edgeId !== undefined
+        ? `no trace edge with id "${edgeId}" exists`
+        : `no trace edge with the derived id "${edgeId}" exists; pass --id for an explicitly named edge`,
+    );
+  }
+  if (edge.type !== request.type) {
+    return fail(`edge "${edgeId}" has type "${edge.type}", not "${request.type}"`);
+  }
+  const { side, local, external } = sidesOf(edge);
   if (local === undefined || local.id !== request.artifactId) {
-    return {
-      ok: false,
-      error: `edge "${edgeId}" does not link artifact "${request.artifactId}"`,
-    };
+    return fail(`edge "${edgeId}" does not link artifact "${request.artifactId}"`);
   }
-  const external =
-    edge.from.kind === "external"
-      ? edge.from
-      : edge.to.kind === "external"
-        ? edge.to
-        : undefined;
-  if (external === undefined) {
-    return { ok: false, error: `edge "${edgeId}" has no external locator to update` };
+  if (side === undefined || external === undefined) {
+    return fail(`edge "${edgeId}" has no external locator to update`);
   }
 
-  // Locate on comment-masked text: a commented-out copy of the edge must
-  // never absorb the repoint while the live edge stays stale.
-  const masked = maskComments(xml);
-  const openTag = new RegExp(`<edge\\b[^>]*\\bid="${escapeRegExp(edgeId)}"[^>]*>`);
-  const open = openTag.exec(masked);
-  if (open === null) {
-    return { ok: false, error: `could not locate edge "${edgeId}" in the document text` };
+  // The edge as markup: the one element the scan finds under the id.
+  const located = locate(reading, edgeId);
+  if (failed(located)) return located;
+  if (located.span.name !== "edge") {
+    return fail(`could not locate edge "${edgeId}" in the document text`);
   }
 
-  const kind =
-    request.kind ??
-    external.hintKind ??
-    (request.type === "implements" ? "code" : "test");
-  const title = request.title ?? external.title;
-
-  let updated: string;
-  let edgeXml: string;
-  const openText = open[0];
-  if (/\sfrom\s*=\s*"/.test(openText)) {
-    // Compact 2.2.0 edge: every endpoint lives in the open tag, which is
-    // tool-emitted and cannot hold comments — rebuild it canonically from the
-    // model with the external side repointed.
-    const repointed: TraceEdge["from"] = {
-      kind: "external",
-      uri: request.uri,
-      hintKind: kind,
-    };
-    if (title !== undefined) repointed.title = title;
-    const newEdge: TraceEdge = {
-      ...edge,
-      from: edge.from === external ? repointed : edge.from,
-      to: edge.to === external ? repointed : edge.to,
-    };
-    const selfClosing = openText.endsWith("/>");
-    edgeXml = compactOpenTag(newEdge, selfClosing);
-    updated =
-      xml.slice(0, open.index) + edgeXml + xml.slice(open.index + openText.length);
+  // Where the locator is written: an attribute of the edge in the compact
+  // form, the one external element inside it in the nested form.
+  const uri = request.uri.trim();
+  const splices: Splice[] = [];
+  const compact = located.span.attributes.get(side);
+  if (compact !== undefined) {
+    const { attributes } = located.span;
+    // The value as the compact form writes it ("./" before a bare name).
+    const value = formatEndpointRef({ kind: "external", uri: normalizeExternalUri(uri) });
+    splices.push({
+      start: compact.valueStart,
+      end: compact.valueEnd,
+      text: quoted(value, compact.quote),
+    });
+    splices.push(...hints(attributes, `${side}Kind`, `${side}Title`, request, compact));
   } else {
-    // Close tag and locator are located on the masked text too; the splice
-    // itself always operates on the original.
-    const closeIdx = masked.indexOf("</edge>", open.index);
-    if (closeIdx < 0) {
-      return {
-        ok: false,
-        error: `could not locate edge "${edgeId}" in the document text`,
-      };
+    const externals = descendants(located.span, "external");
+    const target = externals[0];
+    const uriAt = target?.attributes.get("uri");
+    if (externals.length !== 1 || target === undefined || uriAt === undefined) {
+      return fail(
+        `edge "${edgeId}" does not contain exactly one external locator element`,
+      );
     }
-    const spanMasked = masked.slice(open.index, closeIdx);
-    EXTERNAL_ELEMENT.lastIndex = 0;
-    const occurrences: RegExpExecArray[] = [];
-    let match: RegExpExecArray | null;
-    // biome-ignore lint/suspicious/noAssignInExpressions: idiomatic global-regex exec loop
-    while ((match = EXTERNAL_ELEMENT.exec(spanMasked)) !== null) occurrences.push(match);
-    const target = occurrences[0];
-    if (occurrences.length !== 1 || target === undefined) {
-      return {
-        ok: false,
-        error: `edge "${edgeId}" does not contain exactly one external locator element`,
-      };
-    }
-    const titleAttr = title !== undefined ? ` title="${escapeAttr(title)}"` : "";
-    const replacement = `<external uri="${escapeAttr(request.uri)}" kind="${escapeAttr(kind)}"${titleAttr}/>`;
-    const absStart = open.index + target.index;
-    const absEnd = absStart + target[0].length;
-    updated = xml.slice(0, absStart) + replacement + xml.slice(absEnd);
-    edgeXml =
-      `${xml.slice(open.index, absStart)}${replacement}${xml.slice(absEnd, closeIdx)}</edge>`.trim();
+    splices.push({
+      start: uriAt.valueStart,
+      end: uriAt.valueEnd,
+      text: quoted(uri, uriAt.quote),
+    });
+    splices.push(...hints(target.attributes, "kind", "title", request, uriAt));
   }
 
-  const before = checkIntegrity(xml).length;
-  const reparsed = parse(updated);
-  if (!reparsed.ok) {
-    return {
-      ok: false,
-      error: `edit produced an unparseable document: ${reparsed.error.message}`,
-    };
+  // The text of the edge with those values, and nothing else of it touched.
+  let edgeXml = xml.slice(located.span.start, located.span.end);
+  for (const splice of [...splices].sort((a, b) => b.start - a.start)) {
+    const start = splice.start - located.span.start;
+    const end = splice.end - located.span.start;
+    edgeXml = edgeXml.slice(0, start) + splice.text + edgeXml.slice(end);
   }
-  if (checkIntegrity(updated).length > before) {
-    return {
-      ok: false,
-      error: "edit introduced an integrity violation; document left unchanged",
-    };
+
+  // No status comes with a repoint: the edge keeps the one it has.
+  const replaced = replaceLocated(reading, located, edgeId, edgeXml, false);
+  if (failed(replaced)) return replaced;
+
+  // The typed model: the named edge as before but for its locator and the
+  // hints given, and every other edge as before.
+  const after = replaced.document.trace.filter((e) => e.id === edgeId);
+  const now = after[0];
+  const sides = now === undefined ? undefined : sidesOf(now);
+  const asAsked =
+    now !== undefined &&
+    sides !== undefined &&
+    after.length === 1 &&
+    sides.external !== undefined &&
+    normalizeExternalUri(sides.external.uri) === normalizeExternalUri(uri) &&
+    sameText(sides.external.hintKind, request.kind ?? external.hintKind) &&
+    sameText(sides.external.title, request.title ?? external.title) &&
+    sameData({ ...now, [side]: undefined }, { ...edge, [side]: undefined });
+  if (
+    !asAsked ||
+    !sameData(edgesBut(replaced.document, edgeId), edgesBut(reading.document, edgeId))
+  ) {
+    return fail(
+      `could not confirm the repoint of "${edgeId}": read back, the edge does not name "${uri}" with everything else as it was; nothing changed`,
+    );
   }
 
   return {
     ok: true,
-    xml: updated,
+    xml: replaced.xml,
     edgeId,
     edgeXml,
     previousUri: external.uri,
   };
+}
+
+export interface RemoveTraceEdgeRequest {
+  /** The id of the trace edge to take out. */
+  edgeId: string;
+}
+
+export type RemoveTraceEdgeResult =
+  | { ok: true; xml: string; edgeId: string; edgeXml: string }
+  | { ok: false; error: string };
+
+/** What a trace edge is called as an element: `traceEdge` in a 2.0.1 document. */
+const EDGE_ELEMENTS = ["edge", "traceEdge"];
+
+/**
+ * Take a trace edge out of the document text, with the lines it stood on
+ * where they hold nothing else. An id that names anything but a trace edge is
+ * refused. The trace section stays, also where it holds no edge any more.
+ */
+export function removeTraceEdge(
+  xml: string,
+  request: RemoveTraceEdgeRequest,
+): RemoveTraceEdgeResult {
+  if (!isRequest(request)) return fail(NO_REQUEST);
+  const reading = readDocument(xml);
+  if (failed(reading)) return reading;
+  const { edgeId } = request;
+  if (typeof edgeId !== "string" || edgeId.trim() === "") {
+    return fail("no identifier is given for the edge");
+  }
+  if (!reading.document.trace.some((edge) => edge.id === edgeId)) {
+    return fail(`no trace edge with id "${edgeId}" exists`);
+  }
+  const located: Located | Failure = locate(reading, edgeId);
+  if (failed(located)) return located;
+  if (!EDGE_ELEMENTS.includes(located.span.name)) {
+    return fail(`"${edgeId}" is not a trace edge; nothing changed`);
+  }
+  const edgeXml = xml.slice(located.span.start, located.span.end);
+  const removed: Done | Failure = removeLocated(reading, located, edgeId);
+  if (failed(removed)) return removed;
+
+  // The typed model: the edges that were there but for this one, as before.
+  if (!sameData(removed.document.trace, edgesBut(reading.document, edgeId))) {
+    return fail(
+      `could not confirm the removal of "${edgeId}": read back, the trace section does not hold the other edges as before; nothing changed`,
+    );
+  }
+  return { ok: true, xml: removed.xml, edgeId, edgeXml };
 }

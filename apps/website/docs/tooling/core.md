@@ -50,11 +50,11 @@ ESM, TypeScript types included, Node 18+.
 - **Extract** — `extractArtifact()` returns one artifact's statement, acceptance
   criteria, and trace neighborhood; `sliceToMarkdown()` renders it for agent
   context, so a consumer reads a slice instead of the whole document.
-- **Edit** — `appendTraceEdge()` records an `implements`/`verifiedBy` edge as a
-  *textual* insertion, preserving XML comments and hand formatting, with
-  deterministic edge-id derivation and integrity checking of the result;
-  `updateTraceEdge()` repoints an existing edge's external locator in place
-  under the same guarantees; `setStatus()` transitions an artifact's lifecycle
+- **Edit** — `appendTraceEdge()` records a trace edge as a *textual* insertion
+  at the end of the trace section, preserving XML comments and hand formatting,
+  with deterministic edge-id derivation; `updateTraceEdge()` repoints an existing
+  edge's external locator in place and writes nothing else in the edge;
+  `removeTraceEdge()` takes an edge out; `setStatus()` transitions an artifact's lifecycle
   status (e.g. draft → approved) as the same kind of safe textual edit. It
   changes the element the parsed document declares under the id, never a copy
   in a comment, a CDATA section or a processing instruction, and returns
@@ -67,7 +67,15 @@ ESM, TypeScript types included, Node 18+.
   differently. Each of these edits is confirmed the same way before it is
   returned, is refused where it would leave an integrity finding the document
   did not have (a duplicate identifier, a trace edge that names nothing), and
-  changes no lifecycle status unless the request says so.
+  changes no lifecycle status unless the request says so. The three link edits
+  are such edits: they find the trace section and the edge that the parsed
+  document has, never text that only looks like them, and a link is reported
+  only once the parsed result holds it as the request asked.
+- **Link with its baseline** (`@rqml/core/link`) — `recordLink()`,
+  `repointLink()`, `refreshBaselines()` and `removeLink()` are the whole
+  operations on a spec file and the baseline store of its project: the edit, the
+  validation, the hash of the linked file and the two writes, in one fixed order.
+  This is what `rqml link` and the MCP `rqml_link` tool call.
 - **Skeletons** — `skeleton()` emits schema-valid snippets for `req`, `edge`,
   `testCase`, and `stateMachine`.
 - **Project / export** — a document outline and a Markdown serializer
@@ -76,16 +84,16 @@ ESM, TypeScript types included, Node 18+.
   row per requirement (status, goals, implementing code, verifying tests,
   coverage), the single source every surface renders.
 
-## Three entry points
+## Entry points
 
 Validation pulls in the libxml2 WASM runtime, so it lives behind a **separate,
-lazily loaded** entry, and so does the check, which validates. Consumers that only
-parse, lint, or trace never pay for it.
+lazily loaded** entry, and so do the check and the link operations, which
+validate. Consumers that only parse, lint, or trace never pay for it.
 
 ```ts
 import {
   parse, serialize, lint, resolveTrace, computeCoverage, detectDrift,
-  impactOf, extractArtifact, appendTraceEdge, updateTraceEdge, setStatus,
+  impactOf, extractArtifact, appendTraceEdge, updateTraceEdge, removeTraceEdge, setStatus,
   addElement, replaceElement, removeElement, elementText,
   addRequirement, reviseRequirement, addPackage,
   skeleton, computeBaseline, buildMatrix, projectOutline, approvalGate,
@@ -93,12 +101,13 @@ import {
 } from "@rqml/core";
 import { validate } from "@rqml/core/validate"; // loads the XSD engine
 import { check } from "@rqml/core/check";       // loads it too
+import { recordLink, repointLink, refreshBaselines, removeLink } from "@rqml/core/link"; // loads it, and writes files
 ```
 
 :::info Stable contract
-The `.`, `@rqml/core/validate`, and `@rqml/core/check` entry points and the ESM
-output are a stable contract — the VS Code extension consumes the first two
-directly.
+The `.`, `@rqml/core/validate`, `@rqml/core/check`, and `@rqml/core/link` entry
+points and the ESM output are a stable contract — the VS Code extension consumes
+the first two directly.
 :::
 
 ## Examples
@@ -224,10 +233,83 @@ const repointed = updateTraceEdge(linked.ok ? linked.xml : xmlString, {
   type: "implements",                      // matches E-IMPL-PAY-001; pass edgeId for a custom id
 });
 if (repointed.ok) {
-  // only the <external> locator changed — same edge id, same orientation;
-  // existing kind/title are preserved, and repointed.previousUri holds the old URI
+  // only the address in the locator changed — same edge id, same orientation,
+  // every other byte of the edge as it was; a kind or a title changes only where
+  // the request gives one, and repointed.previousUri holds the old URI
 }
 ```
+
+These two and `removeTraceEdge()` work on the text and return a text. They
+neither validate nor touch a file, and they know nothing of the drift baseline.
+
+### A link together with its baseline
+
+```ts
+import { recordLink, repointLink, refreshBaselines, removeLink } from "@rqml/core/link";
+
+const target = { specPath: "requirements.rqml" }; // baseDir, if code links resolve elsewhere
+
+const linked = recordLink(target, {
+  from: "src/payments/capture.ts",
+  to: "REQ-PAY-001",
+  type: "implements",
+});
+if (linked.ok) {
+  // The edge is in the spec file. linked.baseline says whether a hash of the
+  // linked file was recorded in .rqml/baseline.json, and why not where it was not:
+  // a file that does not exist, a web address, or a link type that carries none.
+  // baseline.cause says which as a value, baseline.reason in words.
+  linked.baseline.recorded ? linked.baseline.hash : linked.baseline.reason;
+} else {
+  // Nothing was written. linked.error says why; linked.diagnostics holds the
+  // validator's findings where the edited document would not validate, and
+  // linked.cause says which file it was where a file is the reason
+  // ("spec-not-read", "spec-not-written", "store-not-read", "store-not-written").
+}
+
+repointLink(target, { artifactId: "REQ-PAY-001", uri: "src/payments/charge.ts", type: "implements" });
+
+// Accept intentional changes: one edge, or several in one call. Several are
+// recorded for all of them or for none, and the spec file is never written.
+const refreshed = refreshBaselines(target, ["E-IMPL-PAY-001", "E-IMPL-PAY-002"]);
+if (!refreshed.ok) refreshed.edges; // each edge that cannot be refreshed, with its reason
+
+// Takes the edge out of the spec file and its entry out of the baseline store.
+removeLink(target, { edgeId: "E-IMPL-PAY-001" });
+```
+
+Each operation reads the spec, makes the edit, validates the result, reads the
+baseline store and hashes the linked file before it writes anything; then it
+writes the spec, then the store. They change the entries of the edges they were
+given and no other entry.
+
+No operation throws for a refusal. That holds for a request that cannot be met,
+for a file that cannot be read or written, for a document that the validator
+cannot take, and for a `file:` address that this machine cannot read as the
+address of a file. A spec file that is not UTF-8 is refused by every operation
+that would write it, since writing it back would change the bytes that are not.
+
+The store has a part only where the edge carries a baseline: an implements edge
+with an external locator. Any other link is written, repointed and removed
+without the store being read. Where a repoint names a file that cannot be hashed,
+the entry recorded for the edge before stays, and the result says so: the file
+is then compared with what was last accepted once it is there.
+
+What an operation adds is written as the document is written: with its line
+ends, also inside notes of several lines, and with its step of indentation. A
+kind, a title and an author stand in attributes and are written on one line.
+
+The requests are those of the edits on the text, exported under the operations'
+names as well: `RecordLinkRequest`, `RepointLinkRequest`, `RemoveLinkRequest`.
+
+A baseline store that is there and cannot be read as a JSON object (a file left
+with merge conflict markers, for example) is a refusal: neither file is written.
+Reading it as empty would replace it, and every other recorded hash would be
+lost. A store that cannot be written after the spec was written is not thrown
+either: the link stands, the result says that no baseline was recorded
+(`cause: "store-not-written"`) and why, and a later `refreshBaselines()` records
+it. `rqml link` and `rqml_link` report that one case as an error, as they always
+have.
 
 ### Edit an element, or a requirement as data
 

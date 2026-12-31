@@ -22,12 +22,18 @@ reuses, so there is one implementation of how RQML is parsed and checked
   the rules for what fails at which level exist once (`REQ-CORE-CHECK-VERDICT`).
   `declaredStrictness()` and `resolveStrictness()` read the level a project declares
   in `AGENTS.md`.
-- **Edit** — `appendTraceEdge`/`updateTraceEdge` record trace links and
-  `setStatus` transitions a requirement's status, all as safe textual edits.
+- **Edit** — `appendTraceEdge`/`updateTraceEdge`/`removeTraceEdge` record, repoint
+  and remove trace links and `setStatus` transitions a requirement's status, all
+  as safe textual edits.
   `addElement`/`replaceElement`/`removeElement`/`elementText` edit any one
   element by its identifier, and `addRequirement`/`reviseRequirement`/`addPackage`
   take a requirement or a package as data. Every edit is read back before it is
   returned and is refused where it would break an identifier or a trace link.
+- **Link** (`@rqml/core/link`) — `recordLink`, `repointLink`, `refreshBaselines`
+  and `removeLink` work on a spec file and the baseline store of its project
+  together: the edit, the validation, the hash of the linked file and the two
+  writes, in one order. `rqml link` and the MCP `rqml_link` tool both call them
+  (`REQ-CORE-LINK-BASELINE`).
 - **Export** — document outline + Markdown (`buildOutline`/`outlineToMarkdown`,
   `projectOutline` to scope), and the **traceability matrix** (`buildMatrix`):
   one row per requirement with status, goals, code, tests, and coverage.
@@ -38,11 +44,13 @@ reuses, so there is one implementation of how RQML is parsed and checked
 import { parse, serialize, lint, resolveTrace, buildMatrix, projectOutline, setStatus, approvalGate } from "@rqml/core";
 import { validate } from "@rqml/core/validate"; // separate entry: loads the XSD engine
 import { check } from "@rqml/core/check"; // separate entry: validates, so it loads it too
+import { recordLink } from "@rqml/core/link"; // separate entry: validates, and writes files
 ```
 
 The main entry never loads the validation engine, so consumers that only parse,
-lint, or trace stay lean. The `.`, `./validate`, and `./check` entry points and the
-ESM output are a **stable contract**; the VS Code extension depends on the first two.
+lint, or trace stay lean. The `.`, `./validate`, `./check`, and `./link` entry points
+and the ESM output are a **stable contract**; the VS Code extension depends on the
+first two.
 
 ## Boundaries
 

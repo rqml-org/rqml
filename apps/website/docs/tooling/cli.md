@@ -91,8 +91,9 @@ rqml check                                             # the gate — must exit 
 
 `link` is the workhorse:
 
-- It appends a schema-valid edge **textually**, before `</trace>` — XML comments
-  and hand formatting in the spec survive untouched.
+- It appends a schema-valid edge **textually**, as the last element of the trace
+  section — XML comments and hand formatting in the spec survive untouched, and
+  the new lines get the line ends and the indentation of the document.
 - It writes the file **only if the edited document still validates**; otherwise
   nothing changes.
 - It derives a deterministic edge id (`REQ-PAY-001` → `E-IMPL-PAY-001`); pass
@@ -103,6 +104,21 @@ rqml check                                             # the gate — must exit 
   in place — same id, same orientation, only the locator changes — and
   `--refresh <edge-id>` re-blesses one artifact's baseline without re-stating
   the URI (see [Drift baselines](#drift-baselines)).
+- It reports a link only once the parsed document holds it as you asked, in the
+  trace section that the parser reads. Text that only looks like the end of the
+  trace section or like the edge (in a comment, a CDATA section or a processing
+  instruction) is not taken for it.
+- For a link that carries a baseline (an implements link to a file), it refuses,
+  and writes nothing, where `.rqml/baseline.json` is there and cannot be read as
+  a JSON object — a file left with merge conflict markers, for example. Repair
+  the file first: reading it as empty would replace every recorded hash.
+- It refuses a spec file that is not UTF-8, and a `file:` address that this
+  machine cannot read as the address of a file. Nothing is written in either
+  case.
+
+All of this is the library's: `rqml link` calls the operations of
+[`@rqml/core/link`](./core.md#a-link-together-with-its-baseline), as the MCP
+`rqml_link` tool does.
 
 `approve` changes one attribute and reports what it did only when that is true:
 

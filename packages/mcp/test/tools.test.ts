@@ -1,5 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -290,6 +297,102 @@ describe("MCP tools", () => {
     expect(drifted.drift).toEqual([
       { edgeId: "E-IMPL-A", requirementId: "REQ-A", uri: "src/a.ts", status: "changed" },
     ]);
+  });
+
+  it.runIf(process.getuid?.() !== 0 && process.platform !== "win32")(
+    "rqml_link fails where the baseline store cannot be written, and says that the link stands",
+    async () => {
+      await callTool("rqml_link", { path: spec, artifactId: "REQ-A", uri: "src/a.ts" });
+      const store = join(dir, ".rqml", "baseline.json");
+      const before = readFileSync(store, "utf8");
+      chmodSync(store, 0o444);
+      try {
+        writeFileSync(join(dir, "src", "c.ts"), "export const c = 1;\n");
+        await expect(
+          callTool("rqml_link", {
+            path: spec,
+            from: "src/c.ts",
+            to: "REQ-A",
+            edgeId: "E-IMPL-A-C",
+          }),
+        ).rejects.toThrow(
+          /the link is written, and the baseline store cannot be written/,
+        );
+        expect(readFileSync(spec, "utf8")).toContain('id="E-IMPL-A-C"');
+        expect(readFileSync(store, "utf8")).toBe(before);
+      } finally {
+        chmodSync(store, 0o644);
+      }
+    },
+  );
+
+  // What the tool threw before it took its operations from the library, it
+  // still throws: a spec file that cannot be read, in every mode.
+  it("rqml_link fails where the spec file cannot be read", async () => {
+    const none = join(dir, "none.rqml");
+    for (const args of [
+      { artifactId: "REQ-A", uri: "src/a.ts" },
+      { mode: "update", artifactId: "REQ-A", uri: "src/a.ts" },
+      { mode: "refresh", edgeId: "E-IMPL-A" },
+    ]) {
+      await expect(callTool("rqml_link", { path: none, ...args })).rejects.toThrow(
+        /the spec file .*none\.rqml cannot be read: ENOENT/,
+      );
+    }
+    await expect(
+      callTool("rqml_link", { path: dir, artifactId: "REQ-A", uri: "src/a.ts" }),
+    ).rejects.toThrow(/cannot be read: EISDIR/);
+  });
+
+  it.runIf(process.getuid?.() !== 0 && process.platform !== "win32")(
+    "rqml_link fails where a refresh cannot write the baseline store, or a link the spec file",
+    async () => {
+      await callTool("rqml_link", { path: spec, artifactId: "REQ-A", uri: "src/a.ts" });
+      const store = join(dir, ".rqml", "baseline.json");
+      const before = readFileSync(store, "utf8");
+      writeFileSync(join(dir, "src", "a.ts"), "export const a = 3;\n");
+      chmodSync(store, 0o444);
+      chmodSync(spec, 0o444);
+      try {
+        await expect(
+          callTool("rqml_link", { path: spec, mode: "refresh", edgeId: "E-IMPL-A" }),
+        ).rejects.toThrow(/the baseline store cannot be written: .*nothing recorded/);
+        await expect(
+          callTool("rqml_link", { path: spec, from: "REQ-A", to: "G1", type: "refines" }),
+        ).rejects.toThrow(/the spec file .* cannot be written/);
+        expect(readFileSync(store, "utf8")).toBe(before);
+      } finally {
+        chmodSync(store, 0o644);
+        chmodSync(spec, 0o644);
+      }
+    },
+  );
+
+  // New with the library's operations, and an answer, not an error: the store
+  // cannot be read, so nothing is written, where it was replaced before.
+  it("rqml_link answers that nothing was written where the baseline store cannot be read", async () => {
+    mkdirSync(join(dir, ".rqml"));
+    const store = join(dir, ".rqml", "baseline.json");
+    writeFileSync(store, "not json");
+    const before = readFileSync(spec, "utf8");
+    const refused = (await callTool("rqml_link", {
+      path: spec,
+      artifactId: "REQ-A",
+      uri: "src/a.ts",
+    })) as { ok: boolean; error: string };
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toMatch(/the baseline store .* cannot be read as JSON/);
+    expect(readFileSync(spec, "utf8")).toBe(before);
+
+    // A link that carries no baseline is written all the same, as before.
+    const linked = (await callTool("rqml_link", {
+      path: spec,
+      from: "REQ-A",
+      to: "G1",
+      type: "refines",
+    })) as { ok: boolean; baselineRecorded: boolean };
+    expect(linked).toMatchObject({ ok: true, baselineRecorded: false });
+    expect(readFileSync(store, "utf8")).toBe("not json");
   });
 
   it("rqml_link refuses to run without a path", async () => {

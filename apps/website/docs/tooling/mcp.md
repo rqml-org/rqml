@@ -59,7 +59,12 @@ derived id used when appending — and re-records its baseline entry;
 `mode: "refresh"` takes an `edgeId` alone and re-blesses one intentionally
 changed artifact's baseline without touching the spec document. The maintenance
 modes are deliberately edge-scoped, so unrelated drift is never silently blessed
-along the way (see [Drift baselines](./cli.md#drift-baselines)).
+along the way (see [Drift baselines](./cli.md#drift-baselines)). The tool and the
+command call the same operations of
+[`@rqml/core/link`](./core.md#a-link-together-with-its-baseline), so neither
+holds the order of the steps itself. A spec file that cannot be read or written,
+and a baseline store that cannot be written, are errors of the tool. A baseline
+store that cannot be read is an answer with `ok: false`: nothing was written.
 
 `rqml_check` returns `contextChanged` beside `drift`: links whose file changed
 but whose named `#fragment` did not, which is advisory rather than drift except
