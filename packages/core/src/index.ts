@@ -43,10 +43,13 @@ export {
 export { checkIntegrity } from "./analyze/integrity.js";
 export {
   appendTraceEdge,
+  removeTraceEdge,
   TRACE_TYPES,
   updateTraceEdge,
   type LinkRequest,
   type LinkResult,
+  type RemoveTraceEdgeRequest,
+  type RemoveTraceEdgeResult,
   type UpdateLinkRequest,
   type UpdateLinkResult,
 } from "./edit/link.js";

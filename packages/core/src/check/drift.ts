@@ -151,12 +151,83 @@ export function computeBaseline(
   const baseDir = options.baseDir ?? process.cwd();
   const baseline: DriftBaseline = {};
   for (const link of implementsLinks(doc)) {
-    const filePath = filePathFromUri(link.uri, baseDir);
-    if (filePath === undefined) continue;
-    const entry = measure(link.uri, filePath);
-    if (entry !== undefined) baseline[link.edgeId] = encodeBaselineEntry(entry);
+    const value = measureLink(link, baseDir);
+    if (value !== undefined) baseline[link.edgeId] = value;
   }
   return baseline;
+}
+
+/**
+ * The baseline value of one link for its artifact as it is now, or nothing
+ * where the artifact is not a file that can be read. Reads that one file and
+ * no other.
+ */
+export function measureLink(link: ImplementsLink, baseDir: string): string | undefined {
+  const filePath = filePathFromUri(link.uri, baseDir);
+  if (filePath === undefined) return undefined;
+  const entry = measure(link.uri, filePath);
+  return entry === undefined ? undefined : encodeBaselineEntry(entry);
+}
+
+/** The baseline store as it is read for a change to it (ADR-0027, point 10). */
+export type BaselineStore =
+  | { ok: true; present: boolean; entries: Record<string, unknown> }
+  | { ok: false; error: string };
+
+/**
+ * Read the baseline store under `baseDir` in order to change it. A store that
+ * is not there is empty. A store that is there and cannot be read as a JSON
+ * object is an error and not an empty store: a write that took it for empty
+ * would replace it, and every recorded hash in it would be lost. An entry in a
+ * form this version does not know is kept as it was read.
+ */
+export function readBaselineStore(baseDir: string): BaselineStore {
+  const path = join(baseDir, BASELINE_PATH);
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { ok: true, present: false, entries: {} };
+    }
+    return {
+      ok: false,
+      error: `the baseline store ${path} cannot be read: ${reason(error)}`,
+    };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return {
+      ok: false,
+      error: `the baseline store ${path} cannot be read as JSON (${reason(error)}); repair the file first`,
+    };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return {
+      ok: false,
+      error: `the baseline store ${path} does not hold a JSON object; repair the file first`,
+    };
+  }
+  return { ok: true, present: true, entries: { ...parsed } };
+}
+
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Write the entries of a baseline store with sorted keys, as {@link saveBaseline} does. */
+export function writeBaselineStore(
+  baseDir: string,
+  entries: Record<string, unknown>,
+): void {
+  const path = join(baseDir, BASELINE_PATH);
+  mkdirSync(dirname(path), { recursive: true });
+  const sorted = Object.fromEntries(
+    Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)),
+  );
+  writeFileSync(path, `${JSON.stringify(sorted, null, 2)}\n`);
 }
 
 /** Read the baseline store under `baseDir`, or `undefined` when absent/invalid. */
@@ -180,12 +251,7 @@ export function loadBaseline(baseDir: string): DriftBaseline | undefined {
 
 /** Write the baseline store with sorted keys so repeated saves diff cleanly. */
 export function saveBaseline(baseDir: string, baseline: DriftBaseline): void {
-  const path = join(baseDir, BASELINE_PATH);
-  mkdirSync(dirname(path), { recursive: true });
-  const sorted = Object.fromEntries(
-    Object.entries(baseline).sort(([a], [b]) => a.localeCompare(b)),
-  );
-  writeFileSync(path, `${JSON.stringify(sorted, null, 2)}\n`);
+  writeBaselineStore(baseDir, baseline);
 }
 
 /** Extract every `implements` edge that links a requirement to external code. */

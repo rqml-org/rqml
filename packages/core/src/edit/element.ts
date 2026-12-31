@@ -309,8 +309,20 @@ function countInScan(
  * The element at a place of the ordered reading, as the scan has it. The scan
  * must have the same element there: the same name, the same identifier as it is
  * written, and a tag that holds nothing but attributes (ADR-0021, step 3).
+ *
+ * An element that an edit names by its identifier must be the one element of
+ * that identifier in the text. An element that only marks a place, the
+ * neighbour of a new element, is found by where it stands and by nothing else
+ * (`byPlace`): its identifier may be written twice in a document that the
+ * schema of its version accepts, and the new element is none the less added
+ * beside this one (ADR-0028).
  */
-function locatePath(reading: Reading, path: number[], what: string): Located | Failure {
+function locatePath(
+  reading: Reading,
+  path: number[],
+  what: string,
+  byPlace = false,
+): Located | Failure {
   const at = spanAt(reading, path);
   const node = nodeAt(reading.written, path);
   if (at === undefined || node === undefined) {
@@ -328,7 +340,7 @@ function locatePath(reading: Reading, path: number[], what: string): Located | F
   if (writtenId !== scannedId) {
     return fail(`${DIFFERENT_READINGS} at ${what}; no edit is made`);
   }
-  if (writtenId !== undefined) {
+  if (writtenId !== undefined && !byPlace) {
     const count = countInScan(reading.xml, reading.root, span.name, writtenId);
     if (count !== 1) {
       return fail(
@@ -825,25 +837,32 @@ export function removeElement(
   if (failed(reading)) return reading;
   const located = locate(reading, request.id);
   if (failed(located)) return located;
+  return strip(removeLocated(reading, located, request.id));
+}
+
+/** Takes out an element that is already found, with the lines it stood on. */
+export function removeLocated(
+  reading: Reading,
+  located: Located,
+  id: string,
+): Done | Failure {
   const index = located.path.at(-1);
   if (located.parent === undefined || index === undefined) {
-    return fail(`"${request.id}" is the root of the document; it cannot be removed`);
+    return fail(`"${id}" is the root of the document; it cannot be removed`);
   }
-  const cut = withItsLines(xml, located.span);
-  return strip(
-    finish(
-      reading,
-      {
-        ...cut,
-        text: "",
-        parentPath: located.path.slice(0, -1),
-        index,
-        removed: 1,
-        added: [],
-      },
-      // Nothing comes with a removal, so no status can change by it.
-      { what: `the removal of "${request.id}"`, statusWithText: true },
-    ),
+  const cut = withItsLines(reading.xml, located.span);
+  return finish(
+    reading,
+    {
+      ...cut,
+      text: "",
+      parentPath: located.path.slice(0, -1),
+      index,
+      removed: 1,
+      added: [],
+    },
+    // Nothing comes with a removal, so no status can change by it.
+    { what: `the removal of "${id}"`, statusWithText: true },
   );
 }
 
@@ -991,6 +1010,7 @@ function childOf(
     reading,
     [...container.path, index],
     "the element beside the new one",
+    true,
   );
 }
 
@@ -1200,6 +1220,51 @@ export function addIn(
 ): Done | Failure {
   const spot = spotOf(reading, place);
   if (failed(spot)) return spot;
+  return addAt(reading, spot, render, statusWithText);
+}
+
+/** How many elements of a name the root element holds, by the parser's reading. */
+export function sectionsNamed(reading: Reading, name: string): number {
+  return childrenOf(reading.written[reading.rootIndex]).filter(
+    (child) => isElement(child) && tagOf(child) === name,
+  ).length;
+}
+
+/**
+ * Adds an element inside the root element, for an edit of the library that
+ * makes a section of the document: before the first section of the name given
+ * where the root holds one, otherwise as the last element of the root. A
+ * caller cannot name this place (a section has no identifier), so it is not
+ * one of the places of {@link ElementPlace}.
+ */
+export function addInRoot(
+  reading: Reading,
+  before: string,
+  render: (at: { indent: string; layout: Layout }) => string,
+  statusWithText: boolean,
+): Done | Failure {
+  const root = locatePath(reading, [reading.rootIndex], "the root element");
+  if (failed(root)) return root;
+  const index = childrenOf(reading.written[reading.rootIndex]).findIndex(
+    (child) => isElement(child) && tagOf(child) === before,
+  );
+  if (index < 0)
+    return addAt(reading, { side: "last", container: root }, render, statusWithText);
+  const sibling = locatePath(
+    reading,
+    [reading.rootIndex, index],
+    `the section "${before}"`,
+  );
+  if (failed(sibling)) return sibling;
+  return addAt(reading, { side: "before", sibling }, render, statusWithText);
+}
+
+function addAt(
+  reading: Reading,
+  spot: Spot,
+  render: (at: { indent: string; layout: Layout }) => string,
+  statusWithText: boolean,
+): Done | Failure {
   const plan = planOf(reading, spot);
   if (failed(plan)) return plan;
   const text = render({

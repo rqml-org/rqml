@@ -2401,6 +2401,158 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CORE-LINK-CONFIRMED" type="FR" title="A link edit lands in the trace section the parser reads, and is read back" status="approved" priority="must" appliesTo="core">
+        <statement>
+          The two link edits of the library, appending a trace edge
+          (REQ-LOOP-LINK) and replacing the external locator of an edge
+          (REQ-LOOP-RELINK), SHALL work on the trace section and on the edge
+          that the parsed document has. Text that the parser does not read as
+          markup (the content of an XML comment, of a CDATA section or of a
+          processing instruction) SHALL never be taken for the trace section,
+          for its closing tag or for the edge, and the edits SHALL find both
+          in every well-formed spelling of their tags. A document that has no
+          trace section SHALL get one, and no edit SHALL leave a document
+          with two. Before it reports success an edit SHALL read its result
+          back and confirm, by the parser's own reading of the text before
+          and after, that the two documents differ in what the request asked
+          for and in nothing else: after an append, one new edge in the trace
+          section, with the identifier, the type, the endpoints and the other
+          attributes of the request; after a repoint, the named edge with its
+          external locator reading as the new URI. Where it cannot confirm
+          this it SHALL refuse the edit, and a refused edit SHALL return its
+          reason and no document text. What an edit adds SHALL be written
+          with the line ends of the document.
+        </statement>
+        <rationale>
+          The link edits find their place by the look of the text, with
+          comments masked out and nothing else. Tried on the released build:
+          where the text of a closing trace tag stands in a CDATA section
+          after the trace section, rqml link writes the new edge into that
+          text and reports success, and no link exists; where a copy of an
+          edge stands in a CDATA section before the edge, rqml link --update
+          changes the copy, reports the edge updated and its baseline
+          recorded, and the edge still names the old file. A valid spelling,
+          such as an identifier in single quotes, is refused. These are the
+          faults that REQ-CORE-SETSTATUS-DECLARED and REQ-CORE-EDIT-CONFIRMED
+          closed for the status change and for the element edits; the link
+          edits are the last edits of the library that are not confirmed. A
+          caller that trusts such a report goes on as if the requirement
+          were linked, and the gate then answers for a link that is not
+          there (GOAL-ENFORCEMENT). A new edge is also written with line
+          feeds alone into a document whose lines end in a carriage return
+          and a line feed, so that one file holds two kinds of line end.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-LINK-NOT-MARKUP">
+            <given>A valid spec in which the text of a closing trace tag stands after the trace section, once inside an XML comment, once inside a CDATA section and once inside a processing instruction</given>
+            <when>In each case a link is appended</when>
+            <then>In each case the parsed result has the new edge in its trace section, and the comment, the CDATA section or the processing instruction is byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-RELINK-NOT-A-COPY">
+            <given>A valid spec in which a copy of an implements edge, with the same id, stands before the edge, once inside an XML comment, once inside a CDATA section and once inside a processing instruction</given>
+            <when>In each case the edge is repointed at another existing file</when>
+            <then>In each case the edge that the parser reads names the new file, and the copy is byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-ANY-SPELLING">
+            <given>A valid spec whose trace section's closing tag has a space before its closing bracket; one whose trace section is a single empty tag; one with an edge whose id stands in single quotes; and one with an edge that carries a ">" inside an attribute value</given>
+            <when>A link is appended to each of the first two, and the edge of each of the other two is repointed</when>
+            <then>Each edit is made, and each result has one trace section and revalidates.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-READ-BACK">
+            <given>Every document and request on which a link edit reports success</given>
+            <when>The returned text is parsed</when>
+            <then>The parsed result differs from the parsed input in the one edge that the request added or named, as the request asked, and in nothing else.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-REFUSED-NO-TEXT">
+            <given>A link edit whose result the parser does not read back as the request asked</given>
+            <when>The edit is made</when>
+            <then>It is refused with its reason and returns no document text.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-LINE-ENDS">
+            <given>A valid spec whose every line ends in a carriage return and a line feed, once with a trace section and once without one</given>
+            <when>A link with notes is appended to each</when>
+            <then>Every line of each result ends in a carriage return and a line feed.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CORE-LINK-BASELINE" type="FR" title="One library operation records a link together with its baseline" status="approved" priority="must" appliesTo="core cli mcp">
+        <statement>
+          @rqml/core SHALL provide the link operations whole, each working
+          on a spec file and on the baseline store of its project: record a
+          link, which appends the trace edge and records the drift baseline
+          of the linked artifact where the edge carries one; repoint a link,
+          which replaces its external locator and records the baseline of
+          the new artifact; refresh, which re-records the baseline of one or
+          of several named edges for the present content of their artifacts
+          and leaves the spec file as it is; and remove a link, which takes
+          the edge out of the spec file and its entry out of the baseline
+          store. rqml link and the MCP link tool SHALL take their operations
+          from the library and SHALL NOT put a link and its baseline
+          together themselves. An operation SHALL write the spec file only
+          where its result validates, and where it does not write the spec
+          file it SHALL leave the baseline store as it is. It SHALL change
+          no entry of the baseline store other than those of the edges it
+          was given. A refresh of several edges SHALL be made for all of
+          them or for none: where one of them is not an implements edge
+          with an external locator, or its artifact cannot be read, nothing
+          SHALL be recorded and the result SHALL name each such edge with
+          its reason. Every result SHALL say, for each edge, whether a
+          baseline was recorded.
+        </statement>
+        <rationale>
+          The library has the parts: the edit of the text, the validator,
+          the hash of an artifact, and the reading and writing of the
+          baseline store. The order they go in is held twice, in the link
+          command and in the MCP server, and any other program that records
+          links would hold it a third time. It is the kind of duplicate
+          that REQ-CORE-CHECK-VERDICT removed for the check. The order
+          matters: a baseline recorded for a link that was not written, or
+          for more edges than were named, accepts a change that nobody
+          looked at (RISK-DRIFT). Nothing removes a link today: the element
+          edit takes the edge out of the text and leaves its recorded hash
+          behind, where an edge later written under the same id would be
+          compared with it. Settling several intentionally changed files
+          takes one call for each edge, and a failure half way leaves some
+          recorded and some not.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-LINK-BASELINE-SAME">
+            <given>A project with a valid spec, a requirement and an existing source file</given>
+            <when>The link is recorded by the library operation, by rqml link and by the MCP link tool, each in a copy of the project; and likewise a repoint and a refresh</when>
+            <then>The three copies hold the same spec file and the same baseline store after each.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-BASELINE-ONLY-NAMED">
+            <given>A project with two implements links and their baseline entries, where the file of the first link was changed afterwards</given>
+            <when>A link to a third file is recorded, then the second link is repointed, then the second edge is refreshed</when>
+            <then>After each the baseline entry of the first edge is byte-identical, and a check still reports the first link as changed.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-BASELINE-INVALID">
+            <given>A project whose spec does not validate, and a link request that the edit itself accepts</given>
+            <when>The link is recorded by the library operation</when>
+            <then>The result carries the validation findings, and the spec file and the baseline store are byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-BASELINE-REPORTED">
+            <given>A project with a valid spec and three link requests: an implements link to an existing file, an implements link to a file that does not exist, and a verifiedBy link to an existing file</given>
+            <when>Each link is recorded by the library operation</when>
+            <then>Each edge is written; the result says that a baseline was recorded for the first and that none was recorded for the other two, and the baseline store holds the entry of the first alone.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-REFRESH-SEVERAL">
+            <given>A project with three implements links and their baseline entries, where the files of two of them were changed afterwards</given>
+            <when>The two edges are refreshed in one call</when>
+            <then>The spec file is byte-identical, the entry of the third edge is byte-identical, and a check reports no drift.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-REFRESH-ALL-OR-NONE">
+            <given>The same project, and a refresh that names the two edges together with an edge whose file is gone, and one that names them together with a verifiedBy edge</given>
+            <when>Each refresh is made in one call</when>
+            <then>Each result names the edge that cannot be refreshed with its reason, and the baseline store is byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-REMOVE">
+            <given>A project with two implements links and their baseline entries, and a verifiedBy link</given>
+            <when>The first implements link is removed, and then the verifiedBy link</when>
+            <then>After each the edge is gone from the spec file, which revalidates; after the first the baseline store holds the entry of the second edge alone, byte-identical; and the second removal leaves the baseline store byte-identical.</then>
+          </criterion>
+        </acceptance>
+      </req>
     </reqPackage>
 
     <reqPackage id="PKG-CLI" title="Command-line interface (rqml)" ownerRef="STK-TOOLBUILDERS">
@@ -3684,6 +3836,26 @@
     <edge id="E-VER-CORE-EDIT-CONFIRMED" type="verifiedBy" from="REQ-CORE-EDIT-CONFIRMED" to="packages/core/test/element.test.ts" toKind="test" toTitle="An element edit lands on the declared element and is read back" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-EDIT-REQUIREMENT" type="verifiedBy" from="REQ-CORE-EDIT-REQUIREMENT" to="packages/core/test/requirement.test.ts" toKind="test" toTitle="A requirement and a package given as data" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-EDIT-CONFIRMED-READBACK" type="verifiedBy" from="REQ-CORE-EDIT-CONFIRMED" to="packages/core/test/element-readback.test.ts" toKind="test" toTitle="An edit is refused where the parser does not read back what was asked" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-LINK-CONFIRMED-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CORE-LINK-CONFIRMED" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-LINK-CONFIRMED-LOOP-LINK" type="refines" from="REQ-CORE-LINK-CONFIRMED" to="REQ-LOOP-LINK" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-LINK-CONFIRMED-LOOP-RELINK" type="refines" from="REQ-CORE-LINK-CONFIRMED" to="REQ-LOOP-RELINK" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-LINK-BASELINE-GOAL-REUSABLE-ENGINE" type="satisfies" from="REQ-CORE-LINK-BASELINE" to="GOAL-REUSABLE-ENGINE" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-LINK-BASELINE-LOOP-LINK" type="refines" from="REQ-CORE-LINK-BASELINE" to="REQ-LOOP-LINK" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-LINK-BASELINE-LOOP-RELINK" type="refines" from="REQ-CORE-LINK-BASELINE" to="REQ-LOOP-RELINK" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CORE-LINK-BASELINE-CORE-DRIFT-BASELINE" type="dependsOn" from="REQ-CORE-LINK-BASELINE" to="REQ-CORE-DRIFT-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-MIT-CORE-LINK-BASELINE-RISK-DRIFT" type="mitigates" from="REQ-CORE-LINK-BASELINE" to="RISK-DRIFT" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-LINK-CONFIRMED" type="implements" from="packages/core/src/edit/link.ts" fromKind="code" fromTitle="A link edit goes through the element edits and is read back in the typed model" to="REQ-CORE-LINK-CONFIRMED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-LINK-CONFIRMED" type="verifiedBy" from="REQ-CORE-LINK-CONFIRMED" to="packages/core/test/link-confirmed.test.ts" toKind="test" toTitle="A link edit lands in the trace section and on the edge that the parser reads" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-LINK-CONFIRMED-READBACK" type="verifiedBy" from="REQ-CORE-LINK-CONFIRMED" to="packages/core/test/link-readback.test.ts" toKind="test" toTitle="A link edit is refused where the parser does not read back what was asked" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-LINK-BASELINE" type="implements" from="packages/core/src/link/index.ts" fromKind="code" fromTitle="Record, repoint, refresh and remove a link together with its baseline" to="REQ-CORE-LINK-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-LINK-BASELINE-STORE" type="implements" from="packages/core/src/check/drift.ts#readBaselineStore" fromKind="code" fromTitle="The baseline store, read strictly for a change to it" to="REQ-CORE-LINK-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-LINK-BASELINE-CLI" type="implements" from="packages/cli/src/commands/link.ts#runLink" fromKind="code" fromTitle="rqml link takes its operations from the library" to="REQ-CORE-LINK-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-LINK-BASELINE-MCP" type="implements" from="packages/mcp/src/tools.ts#callTool" fromKind="code" fromTitle="rqml_link takes its operations from the library" to="REQ-CORE-LINK-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-LINK-BASELINE" type="verifiedBy" from="REQ-CORE-LINK-BASELINE" to="packages/core/test/link-baseline.test.ts" toKind="test" toTitle="A link, a repoint, a refresh and a removal with the baseline store" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-LINK-BASELINE-PARITY" type="verifiedBy" from="REQ-CORE-LINK-BASELINE" to="packages/mcp/test/link-parity.test.ts" toKind="test" toTitle="Library, CLI and MCP leave the same spec and the same baseline store" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-LINK-CONFIRMED-ELEMENT" type="implements" from="packages/core/src/edit/element.ts" fromKind="code" to="REQ-CORE-LINK-CONFIRMED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-LINK-BASELINE-CLI" type="verifiedBy" from="REQ-CORE-LINK-BASELINE" to="packages/cli/test/link-store.test.ts" toKind="test" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-LINK-BASELINE-MCP" type="verifiedBy" from="REQ-CORE-LINK-BASELINE" to="packages/mcp/test/tools.test.ts" toKind="test" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->

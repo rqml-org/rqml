@@ -1,18 +1,5 @@
-import { writeFileSync } from "node:fs";
-import {
-  type LinkRequest,
-  TRACE_TYPES,
-  type TraceType,
-  appendTraceEdge,
-  computeBaseline,
-  decodeBaselineEntry,
-  fragmentOf,
-  implementsLinks,
-  loadBaseline,
-  parse,
-  saveBaseline,
-  updateTraceEdge,
-} from "@rqml/core";
+import { type LinkRequest, TRACE_TYPES, type TraceType, fragmentOf } from "@rqml/core";
+import type { BaselineOutcome } from "@rqml/core/link";
 import { printDiagnostics } from "../report.js";
 import {
   type Args,
@@ -20,7 +7,7 @@ import {
   UsageError,
   flagString,
   parseArgs,
-  readSpec,
+  resolveSpecPath,
   specArgs,
 } from "../runtime.js";
 
@@ -45,7 +32,9 @@ function looksExternal(value: string): boolean {
  * existing edge's external locator is replaced in place, and with
  * `--refresh <edge-id>` only the baseline entry is re-recorded
  * (REQ-LOOP-RELINK). The spec file is only written when the edited document
- * still validates.
+ * still validates. Each of the three is one operation of `@rqml/core/link`
+ * (REQ-CORE-LINK-BASELINE): this command holds no order of steps of its own,
+ * it turns arguments into a request and a result into output and an exit code.
  */
 export async function runLink(rest: string[]): Promise<number> {
   const args = parseArgs(rest);
@@ -62,7 +51,7 @@ export async function runLink(rest: string[]): Promise<number> {
     throw new UsageError(`unknown link type "${type}" (${TRACE_TYPES.join("|")})`);
   }
   const update = args.flags.get("update") === true || args.flags.get("update") === "true";
-  const { path, xml } = readSpec(specArgs(args));
+  const target = { specPath: resolveSpecPath(specArgs(args)), baseDir: args.baseDir };
 
   if (update) {
     if (type !== "implements" && type !== "verifiedBy") {
@@ -72,7 +61,7 @@ export async function runLink(rest: string[]): Promise<number> {
     // unambiguous which positional is the URI.
     const [artifactId, uri] =
       looksExternal(first) && !looksExternal(second) ? [second, first] : [first, second];
-    return runUpdate(args, path, xml, { artifactId, uri, type });
+    return runUpdate(args, target, { artifactId, uri, type });
   }
 
   const request: LinkRequest = { from: first, to: second, type: type as TraceType };
@@ -103,27 +92,17 @@ export async function runLink(rest: string[]): Promise<number> {
   const createdBy = flagString(args, "by");
   if (createdBy !== undefined) request.createdBy = createdBy;
 
-  const result = appendTraceEdge(xml, request);
-  if (!result.ok) {
-    process.stderr.write(`✗ link failed: ${result.error}\n`);
-    return EXIT.VALIDATION;
-  }
-
-  const { validate } = await import("@rqml/core/validate");
-  const validation = validate(result.xml);
-  if (!validation.valid) {
-    printDiagnostics(validation.diagnostics);
-    process.stderr.write("✗ link would invalidate the document; nothing written\n");
-    return EXIT.VALIDATION;
-  }
-  writeFileSync(path, result.xml);
-
-  const baselineRecorded = recordBaseline(args, result.xml, result.edgeId);
+  const { recordLink } = await import("@rqml/core/link");
+  const result = recordLink(target, request);
+  if (!result.ok) return refused(result);
+  const failed = storeNotWritten(result.baseline);
+  if (failed !== undefined) return failed;
+  const baselineRecorded = result.baseline.recorded;
   const statusValue = request.status ?? "draft";
 
   if (args.json) {
     const report = {
-      spec: path,
+      spec: result.specPath,
       mode: "append",
       edgeId: result.edgeId,
       type,
@@ -143,27 +122,41 @@ export async function runLink(rest: string[]): Promise<number> {
   return EXIT.OK;
 }
 
-/** Hash the newly linked artifact only — re-hashing every link here would
- * silently bless drifted artifacts. */
-function recordBaseline(args: Args, xml: string, edgeId: string): boolean {
-  const parsed = parse(xml);
-  if (!parsed.ok) return false;
-  const fresh = computeBaseline(parsed.document, { baseDir: args.baseDir });
-  const hash = fresh[edgeId];
-  if (hash === undefined) return false;
-  const baseline = loadBaseline(args.baseDir) ?? {};
-  baseline[edgeId] = hash;
-  saveBaseline(args.baseDir, baseline);
-  return true;
+type Target = { specPath: string; baseDir: string };
+
+/**
+ * The link is written and its baseline is not, because the baseline file could
+ * not be written. That has always ended this command with an error; it still
+ * does, and the message now says what stands. A link that carries no baseline,
+ * or whose file is not there, is no error, as before.
+ */
+function storeNotWritten(baseline: BaselineOutcome): number | undefined {
+  if (baseline.recorded || baseline.cause !== "store-not-written") return undefined;
+  process.stderr.write(`✗ ${baseline.reason}\n`);
+  return EXIT.VALIDATION;
+}
+
+/** A refusal of the library, as this command has always printed it. */
+function refused(result: {
+  error: string;
+  diagnostics?: Parameters<typeof printDiagnostics>[0];
+}): number {
+  if (result.diagnostics !== undefined) {
+    printDiagnostics(result.diagnostics);
+    process.stderr.write(`✗ ${result.error}\n`);
+  } else {
+    process.stderr.write(`✗ link failed: ${result.error}\n`);
+  }
+  return EXIT.VALIDATION;
 }
 
 async function runUpdate(
   args: Args,
-  path: string,
-  xml: string,
+  target: Target,
   base: { artifactId: string; uri: string; type: "implements" | "verifiedBy" },
 ): Promise<number> {
-  const request = { ...base } as Parameters<typeof updateTraceEdge>[1];
+  const { repointLink } = await import("@rqml/core/link");
+  const request: Parameters<typeof repointLink>[1] = { ...base };
   const edgeId = flagString(args, "id");
   if (edgeId !== undefined) request.edgeId = edgeId;
   const kind = flagString(args, "kind");
@@ -171,24 +164,15 @@ async function runUpdate(
   const title = flagString(args, "title");
   if (title !== undefined) request.title = title;
 
-  const result = updateTraceEdge(xml, request);
-  if (!result.ok) {
-    process.stderr.write(`✗ link failed: ${result.error}\n`);
-    return EXIT.VALIDATION;
-  }
-  const { validate } = await import("@rqml/core/validate");
-  const validation = validate(result.xml);
-  if (!validation.valid) {
-    printDiagnostics(validation.diagnostics);
-    process.stderr.write("✗ link would invalidate the document; nothing written\n");
-    return EXIT.VALIDATION;
-  }
-  writeFileSync(path, result.xml);
-  const baselineRecorded = recordBaseline(args, result.xml, result.edgeId);
+  const result = repointLink(target, request);
+  if (!result.ok) return refused(result);
+  const failed = storeNotWritten(result.baseline);
+  if (failed !== undefined) return failed;
+  const baselineRecorded = result.baseline.recorded;
 
   if (args.json) {
     const report = {
-      spec: path,
+      spec: result.specPath,
       mode: "update",
       edgeId: result.edgeId,
       type: base.type,
@@ -213,50 +197,31 @@ async function runUpdate(
  * intentionally changed artifact (REQ-LOOP-RELINK). Edge-scoped on purpose:
  * the spec document is never touched, and no other entry is re-hashed.
  */
-function runRefresh(args: Args, edgeId: string): number {
-  const { path, xml } = readSpec(specArgs(args));
-  const parsed = parse(xml);
-  if (!parsed.ok) {
-    process.stderr.write(`✗ refresh failed: ${parsed.error.message}\n`);
+async function runRefresh(args: Args, edgeId: string): Promise<number> {
+  const { refreshBaselines } = await import("@rqml/core/link");
+  const target = { specPath: resolveSpecPath(specArgs(args)), baseDir: args.baseDir };
+  const result = refreshBaselines(target, edgeId);
+  if (!result.ok) {
+    process.stderr.write(`✗ refresh failed: ${result.error}\n`);
     return EXIT.VALIDATION;
   }
-  const link = implementsLinks(parsed.document).find((l) => l.edgeId === edgeId);
-  if (link === undefined) {
-    process.stderr.write(
-      `✗ refresh failed: no implements edge "${edgeId}" with an external locator exists (only implements edges carry baselines)\n`,
-    );
+  const [baseline] = result.baselines;
+  if (baseline === undefined || !baseline.recorded) {
+    process.stderr.write("✗ refresh failed: no baseline was recorded\n");
     return EXIT.VALIDATION;
   }
-  const hash = computeBaseline(parsed.document, { baseDir: args.baseDir })[edgeId];
-  if (hash === undefined) {
-    process.stderr.write(
-      `✗ refresh failed: "${link.uri}" cannot be hashed (missing file or non-filesystem URI)\n`,
-    );
-    return EXIT.VALIDATION;
-  }
-  const baseline = loadBaseline(args.baseDir) ?? {};
-  baseline[edgeId] = hash;
-  saveBaseline(args.baseDir, baseline);
-
-  // A fragment that resolves exactly is also recorded, so a later change
-  // elsewhere in the file is reported as context rather than drift
-  // (REQ-CORE-DRIFT-SCOPE). Say so: it is the difference between a red gate and
-  // an advisory next time round.
-  const scoped = decodeBaselineEntry(hash)?.spanHash !== undefined;
+  const { uri, hash, scope } = baseline;
 
   if (args.json) {
-    const report = {
-      spec: path,
-      mode: "refresh",
-      edgeId,
-      uri: link.uri,
-      hash,
-      scope: scoped ? "fragment" : "file",
-    };
+    // A fragment that resolves exactly is also recorded, so a later change
+    // elsewhere in the file is reported as context rather than drift
+    // (REQ-CORE-DRIFT-SCOPE). Say so: it is the difference between a red gate
+    // and an advisory next time round.
+    const report = { spec: result.specPath, mode: "refresh", edgeId, uri, hash, scope };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    const scope = scoped ? `, scoped to #${fragmentOf(link.uri)}` : "";
-    process.stdout.write(`✓ baseline refreshed for ${edgeId} (${link.uri}${scope})\n`);
+    const scoped = scope === "fragment" ? `, scoped to #${fragmentOf(uri)}` : "";
+    process.stdout.write(`✓ baseline refreshed for ${edgeId} (${uri}${scoped})\n`);
   }
   return EXIT.OK;
 }

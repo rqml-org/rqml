@@ -9,21 +9,17 @@ import {
   type SkeletonKind,
   TRACE_TYPES,
   type TraceType,
-  appendTraceEdge,
+  type UpdateLinkRequest,
   approvalGate,
   buildMatrix,
   buildOutline,
   checkIntegrity,
-  computeBaseline,
   computeCoverage,
   declaredIdIndex,
-  decodeBaselineEntry,
   discoverSpecs,
   extractArtifact,
   impactOf,
-  implementsLinks,
   isStrictnessLevel,
-  loadBaseline,
   matrixToMarkdown,
   outlineToMarkdown,
   parse,
@@ -31,12 +27,10 @@ import {
   resolveGoverningSpec,
   resolveStrictness,
   resolveTrace,
-  saveBaseline,
   setStatus,
   skeleton,
   skeletonSection,
   sliceToMarkdown,
-  updateTraceEdge,
 } from "@rqml/core";
 
 /** Minimal JSON-schema tool descriptor (matches the MCP `Tool` shape). */
@@ -353,20 +347,6 @@ async function writeValidated(
   return undefined;
 }
 
-/** Hash the newly linked artifact only — re-hashing every link here would
- * silently bless drifted artifacts. */
-function recordBaseline(xml: string, edgeId: string, baseDir: string): boolean {
-  const reparsed = parse(xml);
-  if (!reparsed.ok) return false;
-  const fresh = computeBaseline(reparsed.document, { baseDir });
-  const hash = fresh[edgeId];
-  if (hash === undefined) return false;
-  const baseline = loadBaseline(baseDir) ?? {};
-  baseline[edgeId] = hash;
-  saveBaseline(baseDir, baseline);
-  return true;
-}
-
 /**
  * Resolve the spec text and base directory from `xml`, `path`, or `file` input.
  * `file` (a file or directory) resolves the governing spec by nearest-wins
@@ -622,39 +602,58 @@ export async function callTool(
       const path = str(args, "path");
       if (path === undefined)
         throw new Error("path is required: rqml_link writes the spec file");
-      const { xml, baseDir } = resolveSpec({ ...args, xml: undefined });
       const mode = str(args, "mode") ?? "append";
       if (mode !== "append" && mode !== "update" && mode !== "refresh") {
         throw new Error(`unknown link mode "${mode}" (append|update|refresh)`);
       }
+      // Each mode is one operation of the library (REQ-CORE-LINK-BASELINE):
+      // this tool turns arguments into a request and a result into an answer.
+      const { recordLink, refreshBaselines, repointLink } = await import(
+        "@rqml/core/link"
+      );
+      const specPath = resolve(path);
+      const target = { specPath, baseDir: str(args, "baseDir") ?? dirname(specPath) };
+      // A spec file that cannot be read or written, and a baseline store that
+      // cannot be written, have always been errors of the tool and still are.
+      // A store that cannot be read is an answer: nothing was written, where
+      // the store was replaced before.
+      const refusal = (result: {
+        error: string;
+        cause?: string;
+        diagnostics?: unknown;
+      }) => {
+        if (result.cause !== undefined && result.cause !== "store-not-read") {
+          throw new Error(result.error);
+        }
+        return result.diagnostics === undefined
+          ? { ok: false, error: result.error }
+          : { ok: false, error: result.error, diagnostics: result.diagnostics };
+      };
+      // The link is written and the baseline store could not be: the same
+      // error, which now says what stands.
+      const storeWritten = (baseline: {
+        recorded: boolean;
+        cause?: string;
+        reason?: string;
+      }) => {
+        if (!baseline.recorded && baseline.cause === "store-not-written") {
+          throw new Error(baseline.reason);
+        }
+      };
 
       if (mode === "refresh") {
         // Edge-scoped on purpose: the spec document is never touched, and no
         // other entry is re-hashed (REQ-LOOP-RELINK).
         const edgeId = str(args, "edgeId");
         if (edgeId === undefined) throw new Error("edgeId is required in refresh mode");
-        const parsed = parse(xml);
-        if (!parsed.ok) return { ok: false, error: parsed.error.message };
-        const link = implementsLinks(parsed.document).find((l) => l.edgeId === edgeId);
-        if (link === undefined) {
-          return {
-            ok: false,
-            error: `no implements edge "${edgeId}" with an external locator exists (only implements edges carry baselines)`,
-          };
+        const result = refreshBaselines(target, edgeId);
+        if (!result.ok) return refusal({ error: result.error, cause: result.cause });
+        const [baseline] = result.baselines;
+        if (baseline === undefined || !baseline.recorded) {
+          return { ok: false, error: "no baseline was recorded" };
         }
-        const hash = computeBaseline(parsed.document, { baseDir })[edgeId];
-        if (hash === undefined) {
-          return {
-            ok: false,
-            error: `"${link.uri}" cannot be hashed (missing file or non-filesystem URI)`,
-          };
-        }
-        const baseline = loadBaseline(baseDir) ?? {};
-        baseline[edgeId] = hash;
-        saveBaseline(baseDir, baseline);
-        const scope =
-          decodeBaselineEntry(hash)?.spanHash !== undefined ? "fragment" : "file";
-        return { ok: true, mode, edgeId, uri: link.uri, hash, scope };
+        const { uri, hash, scope } = baseline;
+        return { ok: true, mode, edgeId, uri, hash, scope };
       }
 
       const type = str(args, "type") ?? "implements";
@@ -674,14 +673,13 @@ export async function callTool(
         if (artifactId === undefined || uri === undefined) {
           throw new Error("artifactId and uri are required in update mode");
         }
-        const request: Parameters<typeof updateTraceEdge>[1] = { artifactId, uri, type };
+        const request: UpdateLinkRequest = { artifactId, uri, type };
         if (edgeId !== undefined) request.edgeId = edgeId;
         if (kind !== undefined) request.kind = kind;
         if (title !== undefined) request.title = title;
-        const result = updateTraceEdge(xml, request);
-        if (!result.ok) return { ok: false, error: result.error };
-        const written = await writeValidated(path, result.xml);
-        if (written !== undefined) return written;
+        const result = repointLink(target, request);
+        if (!result.ok) return refusal(result);
+        storeWritten(result.baseline);
         return {
           ok: true,
           mode,
@@ -689,7 +687,7 @@ export async function callTool(
           type,
           artifactId,
           uri,
-          baselineRecorded: recordBaseline(result.xml, result.edgeId, baseDir),
+          baselineRecorded: result.baseline.recorded,
           previousUri: result.previousUri,
         };
       }
@@ -716,10 +714,9 @@ export async function callTool(
       const createdBy = str(args, "createdBy");
       if (createdBy !== undefined) request.createdBy = createdBy;
 
-      const result = appendTraceEdge(xml, request);
-      if (!result.ok) return { ok: false, error: result.error };
-      const written = await writeValidated(path, result.xml);
-      if (written !== undefined) return written;
+      const result = recordLink(target, request);
+      if (!result.ok) return refusal(result);
+      storeWritten(result.baseline);
       return {
         ok: true,
         mode,
@@ -728,7 +725,7 @@ export async function callTool(
         from: result.from,
         to: result.to,
         status: request.status ?? "draft",
-        baselineRecorded: recordBaseline(result.xml, result.edgeId, baseDir),
+        baselineRecorded: result.baseline.recorded,
       };
     }
     default:
