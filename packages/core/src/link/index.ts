@@ -18,7 +18,7 @@
  * machine cannot read as the address of a file (ADR-0028).
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   type ImplementsLink,
   decodeBaselineEntry,
@@ -32,6 +32,7 @@ import {
   type RemoveTraceEdgeRequest,
   type UpdateLinkRequest,
   appendTraceEdge,
+  endpointForm,
   removeTraceEdge,
   updateTraceEdge,
 } from "../edit/link.js";
@@ -39,6 +40,65 @@ import type { Diagnostic } from "../model/diagnostic.js";
 import type { RqmlDocument } from "../model/types.js";
 import { parse } from "../parse/parse.js";
 import { validate } from "../validate/index.js";
+
+/** What the caller of {@link addressFrom} knows of the text it passes. */
+export interface AddressFromOptions {
+  /**
+   * The text names an artifact outside the spec and never an element of it:
+   * the new address of a repoint. A bare file name is then read as a path.
+   */
+  external?: boolean;
+}
+
+/**
+ * The address that names, from the directory of a spec file, what an endpoint
+ * typed on a command line names from another directory (ADR-0029, point 9).
+ *
+ * An address in a spec resolves against the directory of the spec file. A path
+ * on a command line is read from the directory the command works in. Where the
+ * two directories differ, a path has to be written as another text to name the
+ * same file (REQ-CLI-LINK-SPEC-DIRECTORY).
+ *
+ * The endpoint is returned as given where it is an identifier by its form,
+ * where it carries a scheme, where it is an absolute path, and where the two
+ * directories are the same. Otherwise the result is the path from `specDir`,
+ * with "/" between its parts, with "./" in front where it would otherwise read
+ * as an identifier or as an address with a scheme, and with its "#fragment"
+ * kept. Which form an endpoint has is the rule of the link edit
+ * ({@link endpointForm}).
+ *
+ * A bare file name has the form of an identifier, and in a new link it is one.
+ * Where the caller knows that the text names an artifact outside the spec, as
+ * the new address of a repoint does, it says so with `external`, and the name
+ * is then a path like any other.
+ *
+ * Reads no file: the result is the same whether the file exists or not. Give
+ * both directories by the names they have on disk where it matters that two
+ * spellings of one directory are taken for one.
+ */
+export function addressFrom(
+  endpoint: string,
+  fromDir: string,
+  specDir: string,
+  options: AddressFromOptions = {},
+): string {
+  const form = endpointForm(endpoint);
+  if (form === "empty" || form === "address") return endpoint;
+  if (form === "identifier" && options.external !== true) return endpoint;
+  const value = endpoint.trim();
+  const hash = value.indexOf("#");
+  const path = hash === -1 ? value : value.slice(0, hash);
+  const fragment = hash === -1 ? "" : value.slice(hash);
+  if (path === "" || isAbsolute(path)) return endpoint;
+  const from = resolve(fromDir);
+  const to = resolve(specDir);
+  if (from === to) return endpoint;
+  const moved = relative(to, resolve(from, path)).split(sep).join("/");
+  // "./" in front of what would otherwise read as something else than a path:
+  // a bare name as an identifier, a first part with a colon in it as a scheme.
+  const asPath = moved.includes("/") && endpointForm(moved) === "path";
+  return `${asPath ? moved : `./${moved}`}${fragment}`;
+}
 
 /** What recording a link asks for: the request of `appendTraceEdge`. */
 export type RecordLinkRequest = LinkRequest;

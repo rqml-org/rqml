@@ -18,7 +18,7 @@ import {
   type DriftFinding,
   type DriftOptions,
   detectDrift,
-  loadBaseline,
+  readBaselineStore,
 } from "./drift.js";
 import {
   STRICTNESS_LEVELS,
@@ -70,7 +70,14 @@ export interface CheckVerdict {
   specPath?: string;
   /** Schema version the document was validated against. */
   schemaVersion: string;
-  /** What made the check fail; all false exactly when the verdict is `pass`. */
+  /**
+   * What made the check fail; all false exactly when the verdict is `pass`.
+   *
+   * Drift has failed also where the baseline store of the project is there and
+   * cannot be read. `drift` may then be empty, and a finding with the rule
+   * `unreadable-baseline-store` names the file and the reason
+   * (REQ-CORE-CHECK-STORE-READ).
+   */
   failed: { validation: boolean; drift: boolean; coverage: boolean };
   /** Linked artifacts that are missing or have changed. */
   drift: DriftFinding[];
@@ -118,7 +125,12 @@ export function check(
       `unknown strictness "${String(input.strictness)}" (${STRICTNESS_LEVELS.join("|")})`,
     );
   }
-  if ("xml" in input) return checkDocument(input.xml, input.baseDir, input.strictness);
+  if ("xml" in input) {
+    // Untyped callers have left the directory out and were checked against the
+    // working directory, which is where `detectDrift` resolves by default.
+    const baseDir = typeof input.baseDir === "string" ? input.baseDir : process.cwd();
+    return checkDocument(input.xml, baseDir, input.strictness);
+  }
 
   const dir = resolve(input.dir);
   // Discovery reads a path that does not exist as a file still to be created,
@@ -151,14 +163,31 @@ function checkDocument(
 
   const parsed = parse(xml);
   const coverage = parsed.ok ? computeCoverage(parsed.document) : undefined;
+  // The store is read by the reader of the link operations, so the gate and
+  // the command that records a baseline cannot disagree on what can be read
+  // (REQ-CORE-CHECK-STORE-READ, ADR-0029). A store that is not there is a
+  // store without entries. One that is there and cannot be read fails the
+  // check: drift is then judged without a baseline, which still finds a
+  // linked file that is missing, and says nothing of a file that exists.
+  const store = readBaselineStore(baseDir);
   const driftOptions: DriftOptions = { baseDir };
-  const baseline = loadBaseline(baseDir);
-  if (baseline !== undefined) driftOptions.baseline = baseline;
+  if (store.ok) driftOptions.baseline = store.entries;
+  const storeFindings: Diagnostic[] = store.ok
+    ? []
+    : [
+        {
+          source: "drift",
+          severity: "error",
+          rule: "unreadable-baseline-store",
+          message: store.error,
+        },
+      ];
   const drift = parsed.ok ? detectDrift(parsed.document, driftOptions) : undefined;
 
   const failed = {
     validation: !validation.valid || integrity.length > 0,
     drift:
+      !store.ok ||
       (drift?.drifted.length ?? 0) > 0 ||
       (failsOn.contextChange && (drift?.contextChanged.length ?? 0) > 0),
     coverage: failsOn.coverage && coverage !== undefined && hasCoverageGap(coverage),
@@ -184,6 +213,7 @@ function checkDocument(
     diagnostics: [
       ...validation.diagnostics,
       ...integrity,
+      ...storeFindings,
       ...(drift?.diagnostics ?? []),
       ...(failed.coverage ? (coverage?.diagnostics ?? []) : []),
     ],

@@ -54,7 +54,7 @@ Options:
   --strictness <level>   relaxed | standard | strict | certified. Without it, check
                          runs at the level declared in AGENTS.md, else standard;
                          lint defaults to standard
-  --base-dir <dir>       Where spec discovery starts / the --workspace root (code links resolve against the spec's own directory)
+  --base-dir <dir>       Where spec discovery starts / the --workspace root, and where a path given to link is read from (code links resolve against the spec's own directory)
   --spec <path>          Explicit spec file (link, show, impact)
   --workspace, --all     validate/status/check: run across every spec in the repo (one exit code)
   --ignore <names>       Comma-separated directory names to skip during --workspace discovery

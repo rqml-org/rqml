@@ -34,7 +34,8 @@ rqml <command> [spec.rqml] [options]
                              at the level declared in AGENTS.md, else standard
   --workspace, --all         Run validate/status/check across every spec in the repo (one exit code)
   --ignore <names>           Comma-separated directory names to skip during --workspace discovery
-  --base-dir <dir>           Where spec discovery starts / the --workspace root
+  --base-dir <dir>           Where spec discovery starts / the --workspace root, and where a
+                             path given to link is read from
   --status/--type/--warning  Filter matrix rows; --status also sets approve's target
   --section/--id             Scope overview to sections or element ids (comma-separated)
   --changed <paths>          Scope gate to changed paths (or pass them as positionals)

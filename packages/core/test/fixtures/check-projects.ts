@@ -1,8 +1,11 @@
 import {
+  chmodSync,
   copyFileSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -173,6 +176,220 @@ export const CHECK_PROJECTS: readonly CheckProject[] = [
     write: (dir) => project(dir, spec({ status: "review" })),
   },
 ];
+
+/**
+ * Sample projects for the check and the baseline store
+ * (REQ-CORE-CHECK-STORE-READ), shared like the ones above. Each has two
+ * implements links, E-IMPL to src/a.ts and E-IMPL-B to src/b.ts, with their
+ * baseline entries recorded before the store is put into its state.
+ *
+ * They are a list of their own, because the reason in the finding holds the
+ * words of the runtime's JSON reader and has no place in a snapshot.
+ */
+export interface StoreProject extends CheckProject {
+  /** Whether the check carries the finding on a store that cannot be read. */
+  storeFinding: boolean;
+  /** The drifted links the check reports, as "edge id: status". */
+  drift: readonly string[];
+  /** Needs a file that its owner may not read, which root always may. */
+  needsPermissions?: true;
+  /** Needs a symbolic link, which not every account on Windows may make. */
+  needsSymlinks?: true;
+}
+
+/** The rule of the finding on a baseline store that cannot be read. */
+export const STORE_RULE = "unreadable-baseline-store";
+
+export const storePath = (dir: string): string => join(dir, ".rqml", "baseline.json");
+
+const IMPLEMENTS_B =
+  '<edge id="E-IMPL-B" type="implements" from="src/b.ts" fromKind="code" to="REQ-A"/>';
+const twoLinks = (first = IMPLEMENTS): string =>
+  spec({ trace: [SATISFIES, VERIFIED, first, IMPLEMENTS_B].join("\n    ") });
+
+/** Write a project with two linked files and the baseline of both. */
+function storeProject(dir: string, xml: string = twoLinks()): void {
+  writeFileSync(join(dir, "requirements.rqml"), xml);
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "a.ts"), "export const a = 1;\n");
+  writeFileSync(join(dir, "src", "b.ts"), "export const b = 1;\n");
+  const parsed = parse(xml);
+  if (parsed.ok) saveBaseline(dir, computeBaseline(parsed.document, { baseDir: dir }));
+}
+
+const changeA = (dir: string): void =>
+  writeFileSync(join(dir, "src", "a.ts"), "export const a = 2;\n");
+
+/** The store as a merge leaves it where both sides added an entry. */
+const withConflict = (dir: string): void => {
+  const text = readFileSync(storePath(dir), "utf8");
+  writeFileSync(storePath(dir), `<<<<<<< ours\n${text}=======\n{}\n>>>>>>> theirs\n`);
+};
+
+const setEntry = (dir: string, edgeId: string, value: unknown): void => {
+  const entries = JSON.parse(readFileSync(storePath(dir), "utf8")) as Record<
+    string,
+    unknown
+  >;
+  writeFileSync(storePath(dir), `${JSON.stringify({ ...entries, [edgeId]: value })}\n`);
+};
+
+/** A store that cannot be read, in a project whose first linked file changed. */
+const unreadable = (
+  name: string,
+  put: (dir: string) => void,
+  needsPermissions?: true,
+): StoreProject => ({
+  name: `${name}, a linked file changed`,
+  failsAt: EVERY_LEVEL,
+  storeFinding: true,
+  drift: [],
+  ...(needsPermissions ? { needsPermissions } : {}),
+  write: (dir) => {
+    storeProject(dir);
+    changeA(dir);
+    put(dir);
+  },
+});
+
+/** An entry that is not in a form this version reads, with no file changed. */
+const unreadEntry = (name: string, value: unknown): StoreProject => ({
+  name: `entry that is ${name}, no file changed`,
+  failsAt: EVERY_LEVEL,
+  storeFinding: false,
+  drift: ["E-IMPL: changed"],
+  write: (dir) => {
+    storeProject(dir);
+    setEntry(dir, "E-IMPL", value);
+  },
+});
+
+const NAMED_CONSTRUCTOR = IMPLEMENTS.replace('id="E-IMPL"', 'id="constructor"');
+
+export const STORE_PROJECTS: readonly StoreProject[] = [
+  unreadable("store with merge conflict markers", withConflict),
+  unreadable("empty store", (dir) => writeFileSync(storePath(dir), "")),
+  unreadable("store that holds a JSON list", (dir) =>
+    writeFileSync(storePath(dir), "[]\n"),
+  ),
+  unreadable("store that holds null", (dir) => writeFileSync(storePath(dir), "null\n")),
+  unreadable("store that holds a text", (dir) => writeFileSync(storePath(dir), '"x"\n')),
+  unreadable("store with a byte order mark before the JSON", (dir) =>
+    writeFileSync(storePath(dir), `\ufeff${readFileSync(storePath(dir), "utf8")}`),
+  ),
+  unreadable("a directory in the place of the store", (dir) => {
+    rmSync(storePath(dir));
+    mkdirSync(storePath(dir));
+  }),
+  unreadable(
+    "store that its owner may not read",
+    (dir) => chmodSync(storePath(dir), 0o000),
+    true,
+  ),
+  // Something else than a directory where the store's directory should be: no
+  // store is there, and none can be kept there either. The link operations
+  // refuse it, so the check does not pass it (CRIT-CHECK-STORE-ONE-READING).
+  unreadable("a file in the place of the store's directory", (dir) => {
+    rmSync(join(dir, ".rqml"), { recursive: true });
+    writeFileSync(join(dir, ".rqml"), "not a directory\n");
+  }),
+  // The operating system finds no file at the path, so this is a store that
+  // is not there: a link operation creates the file that the link names.
+  {
+    name: "a symbolic link that leads nowhere in the place of the store, a linked file changed",
+    failsAt: [],
+    storeFinding: false,
+    drift: [],
+    needsSymlinks: true,
+    write: (dir) => {
+      storeProject(dir);
+      changeA(dir);
+      rmSync(storePath(dir));
+      symlinkSync("kept-elsewhere.json", storePath(dir));
+    },
+  },
+  {
+    name: "store with merge conflict markers, no file changed",
+    failsAt: EVERY_LEVEL,
+    storeFinding: true,
+    drift: [],
+    write: (dir) => {
+      storeProject(dir);
+      withConflict(dir);
+    },
+  },
+  {
+    name: "store with merge conflict markers, a linked file deleted",
+    failsAt: EVERY_LEVEL,
+    storeFinding: true,
+    drift: ["E-IMPL-B: missing"],
+    write: (dir) => {
+      storeProject(dir);
+      withConflict(dir);
+      rmSync(join(dir, "src", "b.ts"));
+    },
+  },
+  {
+    name: "no store, a linked file deleted",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: ["E-IMPL-B: missing"],
+    write: (dir) => {
+      storeProject(dir);
+      rmSync(storePath(dir));
+      rmSync(join(dir, "src", "b.ts"));
+    },
+  },
+  {
+    name: "no store, a linked file changed",
+    failsAt: [],
+    storeFinding: false,
+    drift: [],
+    write: (dir) => {
+      storeProject(dir);
+      rmSync(storePath(dir));
+      changeA(dir);
+    },
+  },
+  unreadEntry("a number", 1),
+  unreadEntry("an object", { hash: "x" }),
+  unreadEntry("a list", []),
+  unreadEntry("a truth value", true),
+  unreadEntry("null", null),
+  unreadEntry("a text in no known form", "v9:abc"),
+  unreadEntry("an empty text", ""),
+  {
+    name: "edge named constructor, no entry for it",
+    failsAt: [],
+    storeFinding: false,
+    drift: [],
+    write: (dir) => {
+      storeProject(dir, twoLinks(NAMED_CONSTRUCTOR));
+      writeFileSync(storePath(dir), "{}\n");
+    },
+  },
+  {
+    name: "edge named constructor, its file changed",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: ["constructor: changed"],
+    write: (dir) => {
+      storeProject(dir, twoLinks(NAMED_CONSTRUCTOR));
+      changeA(dir);
+    },
+  },
+];
+
+/** Whether a file can be made that its owner may not read. */
+export const CAN_DENY_READ = process.getuid?.() !== 0 && process.platform !== "win32";
+
+/** The store projects that this machine can set up. */
+export const storeProjects = (): readonly StoreProject[] =>
+  STORE_PROJECTS.filter(
+    (p) =>
+      (p.needsPermissions !== true || CAN_DENY_READ) &&
+      (p.needsSymlinks !== true || process.platform !== "win32"),
+  );
 
 /** The spec documents kept as files: core's own fixture and the published examples. */
 export function fixtureDocuments(): { name: string; write(dir: string): void }[] {
