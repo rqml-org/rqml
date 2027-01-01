@@ -79,7 +79,10 @@ export interface CheckVerdict {
    * (REQ-CORE-CHECK-STORE-READ).
    */
   failed: { validation: boolean; drift: boolean; coverage: boolean };
-  /** Linked artifacts that are missing or have changed. */
+  /**
+   * Linked artifacts that are missing, have changed, or have no recorded
+   * baseline (REQ-CORE-CHECK-UNRECORDED). The `status` of each says which.
+   */
   drift: DriftFinding[];
   /** Linked files that changed around an unchanged fragment. */
   contextChanged: DriftFinding[];
@@ -166,9 +169,12 @@ function checkDocument(
   // The store is read by the reader of the link operations, so the gate and
   // the command that records a baseline cannot disagree on what can be read
   // (REQ-CORE-CHECK-STORE-READ, ADR-0029). A store that is not there is a
-  // store without entries. One that is there and cannot be read fails the
-  // check: drift is then judged without a baseline, which still finds a
-  // linked file that is missing, and says nothing of a file that exists.
+  // store without entries, and it is given as the baseline like any other:
+  // every link to a file that exists is then a link without a recorded
+  // baseline (REQ-CORE-CHECK-UNRECORDED, ADR-0031). One that is there and
+  // cannot be read fails the check on its own finding: drift is then judged
+  // without a baseline, which still finds a linked file that is missing, and
+  // says nothing of a file that exists, since nothing is known of its entry.
   const store = readBaselineStore(baseDir);
   const driftOptions: DriftOptions = { baseDir };
   if (store.ok) driftOptions.baseline = store.entries;

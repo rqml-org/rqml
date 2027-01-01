@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { classifyManifestDiff } from "./repin-release-baselines.mjs";
+import { classifyManifestDiff, sortDrift } from "./repin-release-baselines.mjs";
 
 const diff = (...lines) =>
   ["--- a/package.json", "+++ b/package.json", "@@ -1,5 +1,5 @@", ...lines].join("\n");
@@ -85,4 +85,50 @@ test("a lookalike key is not mistaken for the version field", () => {
 test("a scoped package that is not @rqml/* is NOT sanctioned", () => {
   const verdict = classifyManifestDiff(diff('+  "@types/node": "^20.0.0",'));
   assert.equal(verdict.sanctioned, false);
+});
+
+// Which links of a check report count as a baseline the bump made stale. The
+// check lists a link without a recorded baseline among the drifted links, and
+// a bot that refreshed every drifted link to a bumped manifest would record a
+// baseline for a file that nobody ever read.
+
+const link = (edgeId, status) => ({ edgeId, uri: "packages/cli/package.json", status });
+
+test("a link that changed against its recorded baseline is stale", () => {
+  const { stale, other } = sortDrift({ drift: [link("E-A", "changed")] });
+  assert.deepEqual(stale, [link("E-A", "changed")]);
+  assert.deepEqual(other, []);
+});
+
+test("a link without a recorded baseline is NOT stale, though its manifest was bumped", () => {
+  const { stale, other } = sortDrift({
+    drift: [link("E-A", "unrecorded"), link("E-B", "changed")],
+  });
+  assert.deepEqual(
+    stale.map((one) => one.edgeId),
+    ["E-B"],
+  );
+  assert.deepEqual(other, [link("E-A", "unrecorded")]);
+});
+
+test("a link whose file is missing, or whose status is not known, is NOT stale", () => {
+  const { stale, other } = sortDrift({
+    drift: [link("E-A", "missing"), link("E-B", "something-new"), { edgeId: "E-C" }],
+  });
+  assert.deepEqual(stale, []);
+  assert.equal(other.length, 3);
+});
+
+test("a fragment-scoped notice is stale, as before", () => {
+  const { stale, other } = sortDrift({
+    drift: [],
+    contextChanged: [link("E-A", "context-changed")],
+  });
+  assert.deepEqual(stale, [link("E-A", "context-changed")]);
+  assert.deepEqual(other, []);
+});
+
+test("a report without the lists gives nothing to re-pin", () => {
+  assert.deepEqual(sortDrift({}), { stale: [], other: [] });
+  assert.deepEqual(sortDrift(null), { stale: [], other: [] });
 });

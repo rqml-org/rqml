@@ -30,8 +30,8 @@ rqml <command> [spec.rqml] [options]
   lint [path]        Semantic lint findings; severity scales with --strictness (exit 1 on error)
   check [path]       Deterministic enforcement gate (validation + coverage + drift)
   link <id> <uri>    Record an implements/verifiedBy trace edge and its drift baseline
-                     (--update repoints an existing edge; --refresh <edge-id>
-                     re-records only the baseline for an intentional change)
+                     (--update repoints an existing edge; --refresh <edge-id> ...
+                     re-records only the baseline of each edge named)
   show <id>          One artifact: statement, acceptance criteria, trace neighborhood
   impact <id>        What is affected, transitively, if this artifact changes
   overview [path]    Readable spec projection (whole, or --section/--id scoped)
@@ -68,7 +68,7 @@ drift baseline are covered in the [Migration guide](/docs/migration).
 | `--id <id>` | Explicit edge id for `link`, or the root id for `skeleton` |
 | `--kind`, `--title` | Optional locator hints recorded on the edge by `link` (preserved on `--update` unless re-stated) |
 | `--update` | For `link`: replace the external locator of the *existing* edge — matched by `--id` or the derived id — instead of appending, and re-record its baseline entry |
-| `--refresh <edge-id>` | For `link`: re-record the drift baseline for one intentionally changed artifact; the spec file is not touched |
+| `--refresh <edge-id> ...` | For `link`: re-record the drift baseline of each edge named — for an artifact that was changed on purpose, or for a link that has no baseline yet. All of the edges or none; the spec file is not touched |
 | `--dry-run` | For `migrate`: report the version change, edge count, and size delta without writing anything |
 
 ## The agent loop
@@ -100,10 +100,15 @@ rqml check                                             # the gate — must exit 
   `--id` to override.
 - For `implements` links it records a **drift baseline**: a content hash of the
   linked artifact, stored in `.rqml/baseline.json` (commit it — see below).
+- Where it writes an `implements` link and records **no** baseline, it says so
+  on a second line, with the reason and with whether `check` fails on the link
+  as it stands. The link is written all the same, and the exit code is `0`: a
+  link written before its file is a usual order of work (see [A link without a
+  recorded baseline](#a-link-without-a-recorded-baseline)).
 - It also **maintains** links as they age: `--update` repoints the existing edge
   in place — same id, same orientation, only the locator changes — and
-  `--refresh <edge-id>` re-blesses one artifact's baseline without re-stating
-  the URI (see [Drift baselines](#drift-baselines)).
+  `--refresh <edge-id> ...` re-blesses the baseline of each edge named without
+  re-stating the URI (see [Drift baselines](#drift-baselines)).
 - It reports a link only once the parsed document holds it as you asked, in the
   trace section that the parser reads. Text that only looks like the end of the
   trace section or like the edge (in a comment, a CDATA section or a processing
@@ -206,9 +211,17 @@ boundary. The verdict line names that file, and `--json` carries its path in
 ### Drift baselines
 
 `rqml link` records a sha256 hash of each linked artifact in
-`.rqml/baseline.json`. When that file exists, `check` reports a linked artifact
-as **changed** — its content no longer matches the hash recorded at link time —
-in addition to **missing**. Commit the baseline so CI catches both:
+`.rqml/baseline.json`. `check` compares every `implements` link to a file with
+the hash recorded for it, and reports the link as
+
+- **missing** (`missing-implementation`): the file is not there;
+- **changed** (`changed-implementation`): its content no longer matches the hash
+  recorded at link time;
+- **unrecorded** (`unrecorded-implementation`): the file is there and no hash is
+  recorded for the link, so there is nothing to compare it with.
+
+Each of the three fails the check at every level, with exit `2`. Commit the
+baseline so CI has it:
 
 ```bash
 rqml link REQ-PAY-001 src/payments/capture.ts   # writes the edge + the baseline entry
@@ -229,9 +242,88 @@ rqml check                                               # ✓ exit 0
 ```
 
 Both forms are deliberately **edge-scoped**: nothing else is re-hashed, so
-unrelated drift is never silently blessed along the way.
+unrelated drift is never silently blessed along the way. `--refresh` takes
+several edges in one run, and records the baselines of all of them or of none:
+where one cannot be refreshed, the command names each such edge with its reason,
+records nothing, and exits non-zero.
 
-Without a baseline, drift detection falls back to existence checks only.
+```bash
+rqml link --refresh E-IMPL-PAY-001 E-IMPL-PAY-002 E-IMPL-PAY-003
+```
+
+Every argument of a refresh that is not an option, and not the value of `--spec`
+or `--base-dir`, is an edge: before `--refresh` or after it, and also after
+`--json`, which takes no value. `--refresh` may stand more than once. The edges
+are refreshed and printed in the order they were typed, and an edge named twice
+counts once. So that no edge is passed over without a word, the refresh refuses
+what it cannot place, as a usage error with exit `64`: an option it does not
+read (anything but `--spec`, `--base-dir` and `--json`), and `--spec` or
+`--base-dir` given twice. Before 0.13.0 the command read one edge and passed the
+others over without a word.
+
+With `--json`, a refresh of one edge is reported as before, and a refresh of
+several as the list of them:
+
+```json
+{
+  "spec": "/repo/requirements.rqml",
+  "mode": "refresh",
+  "baselines": [
+    { "edgeId": "E-IMPL-PAY-001", "uri": "src/payments/capture.ts", "hash": "…", "scope": "file" },
+    { "edgeId": "E-IMPL-PAY-002", "uri": "src/payments/refund.ts", "hash": "…", "scope": "file" }
+  ]
+}
+```
+
+Which of the two it is depends on the number of different edges named. A refresh
+that is refused prints its reason on the error stream and no JSON.
+
+#### A link without a recorded baseline
+
+A link has no recorded baseline where it was written before its file existed,
+where its entry was taken out of `.rqml/baseline.json`, and where that file is
+not there at all — also where a symbolic link in its place leads nowhere.
+Whatever the reason, `check` fails on the link, and the finding names the
+command that settles it:
+
+```text
+error (drift) [unrecorded-implementation]: implements edge "E-IMPL-PAY-001" points at
+"src/payments/capture.ts", for which no baseline is recorded, so a change to it cannot
+be seen. Run `rqml link --refresh E-IMPL-PAY-001` to record the baseline.
+```
+
+Recording the baseline accepts the file as it is now, since there is nothing to
+compare it with: read the file first. Each link that is recorded shows as one
+new line in `.rqml/baseline.json`.
+
+`rqml link` says when it writes such a link, on a second line:
+
+```text
+$ rqml link REQ-PAY-002 src/payments/refund.ts
+✓ src/payments/refund.ts —implements→ REQ-PAY-002 (E-IMPL-PAY-002, draft)
+! no baseline recorded for E-IMPL-PAY-002: "src/payments/refund.ts" names a file that is not there. rqml check fails on this link as it stands.
+```
+
+With `--json` the report then holds `baselineReason` and `checkFails` beside
+`baselineRecorded: false`. The reason names what the address holds: a file that
+is not there, a directory, a file that cannot be read, or no file on this
+machine.
+
+What `check` reports for a link without a recorded baseline depends on the same:
+
+| The address names | `check` reports the link as | What settles it |
+|-------------------|------------------------------|-----------------|
+| a file that is not there | `missing-implementation` | write the file, then `rqml link --refresh <edge-id>` |
+| a file that is there | `unrecorded-implementation` | `rqml link --refresh <edge-id>` (where the file cannot be read, make it readable first) |
+| a directory | `unrecorded-implementation`, in words of its own, whatever `.rqml/baseline.json` holds for the edge | repoint the link at a file with `--update`: a directory has no content to record |
+| no file on this machine (`https:`, `urn:`) | nothing: the link is not compared | — |
+
+A `verifiedBy` link carries no baseline, so none of this applies to it.
+
+Before 0.13.0 a link without a recorded baseline passed, whatever its file
+held. Deleting `.rqml/baseline.json`, or one line of it, switched the comparison
+off without a word. A project that has such links fails its first `check` on
+0.13.0: see [Upgrading to 0.13.0](../ci/index.md#upgrading-to-0130).
 
 A baseline file that is there and **cannot be read** fails the check, at every
 level, with the finding `unreadable-baseline-store` and exit `2`: a file with
@@ -247,8 +339,10 @@ kind of value it is. Before 0.12.5 that held for a text in an unknown form alone
 a number, an object, a list or `null` in the place of an entry was dropped, and
 the link passed as one without a baseline.
 
-A baseline file that is **not there** is a project that has recorded no baseline.
-That includes a symbolic link in its place that leads nowhere.
+A baseline file that is **not there** is a store without entries: no finding
+speaks of the file, and every link to a file that exists is reported as
+`unrecorded-implementation`. That includes a symbolic link in its place that
+leads nowhere.
 
 ### Fragment scope
 

@@ -151,14 +151,14 @@ describe("recording a link says whether a baseline was recorded (CRIT-LINK-BASEL
       hash: expected(first.edgeId),
       scope: "file",
     });
-    expect(second.baseline).toMatchObject({
+    expect(second.baseline).toEqual({
       edgeId: second.edgeId,
       recorded: false,
       cause: "unhashable",
+      reason: '"src/none.ts" names a file that is not there',
+      artifact: "missing-file",
+      checkFails: true,
     });
-    expect(second.baseline.recorded === false && second.baseline.reason).toMatch(
-      /"src\/none\.ts" cannot be hashed/,
-    );
     expect(third.baseline).toMatchObject({
       edgeId: third.edgeId,
       recorded: false,
@@ -405,13 +405,14 @@ describe("a refresh of several edges (CRIT-LINK-REFRESH-SEVERAL, CRIT-LINK-REFRE
       {
         edgeId: "E-THREE",
         cause: "unhashable",
-        reason: '"src/c.ts" cannot be hashed (missing file or non-filesystem URI)',
+        reason: '"src/c.ts" names a file that is not there',
+        artifact: "missing-file",
       },
     ]);
     expect(result.error).toMatch(/1 of the 3 edges cannot be refreshed, so none is/);
-    // Named alone, the edge is refused in the words the command has always used.
+    // Named alone, the edge is refused with its reason and nothing around it.
     expect(refused(refreshBaselines(target(), "E-THREE")).error).toBe(
-      '"src/c.ts" cannot be hashed (missing file or non-filesystem URI)',
+      '"src/c.ts" names a file that is not there',
     );
     expect(result.error).toContain("E-THREE");
     expect(storeText()).toBe(before);
@@ -527,7 +528,12 @@ describe("removing a link takes its entry out of the store (CRIT-LINK-REMOVE)", 
       }),
     );
     writeFileSync(specPath, edit.xml);
-    expect(drifted()).toEqual([]);
+    // It has no entry, and the check says so: it is not held against the old
+    // one, and it is not passed unseen either (REQ-CORE-CHECK-UNRECORDED).
+    const verdict = check({ xml: specText(), baseDir: dir, strictness: "standard" });
+    expect(verdict.drift).toEqual([
+      { edgeId: "E-ONE", requirementId: "REQ-1", uri: "src/b.ts", status: "unrecorded" },
+    ]);
   });
 });
 
@@ -996,7 +1002,9 @@ describe("repairs after an independent read of the build (ADR-0028)", () => {
       recorded: false,
       cause: "unhashable",
       reason:
-        '"src/later.ts" cannot be hashed (missing file or non-filesystem URI); the baseline recorded for this edge before stays',
+        '"src/later.ts" names a file that is not there; the baseline recorded for this edge before stays',
+      artifact: "missing-file",
+      checkFails: true,
     });
     expect(storeText()).toBe(before);
     // A new link to a file that is not there has no earlier baseline to speak of.
@@ -1004,7 +1012,7 @@ describe("repairs after an independent read of the build (ADR-0028)", () => {
       recordLink(target(), { from: "src/none.ts", to: "REQ-2", type: "implements" }),
     );
     expect(fresh.baseline).toMatchObject({
-      reason: '"src/none.ts" cannot be hashed (missing file or non-filesystem URI)',
+      reason: '"src/none.ts" names a file that is not there',
     });
     // Once the file is there the check holds it against what was accepted last.
     writeFileSync(join(dir, "src", "later.ts"), "export const later = 1;\n");

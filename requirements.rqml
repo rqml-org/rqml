@@ -2590,10 +2590,9 @@
           exception, because the store is read as a plain object.
         </rationale>
         <notes>
-          A store that is not there still passes: a project that never
-          recorded a baseline is checked for missing files only, which the
-          rationale of REQ-CI-GATE names. Whether a link to code without a
-          recorded baseline is itself a finding is a matter of its own.
+          A store that is not there is read as a store without entries, and
+          no finding speaks of the store. What the check says of a link
+          without an entry is REQ-CORE-CHECK-UNRECORDED.
         </notes>
         <acceptance>
           <criterion id="CRIT-CHECK-STORE-UNREADABLE">
@@ -2614,7 +2613,7 @@
           <criterion id="CRIT-CHECK-STORE-ABSENT">
             <given>A project with two implements links and no baseline store, where the file of one link does not exist</given>
             <when>It is checked</when>
-            <then>The link to the file that does not exist is reported as missing, nothing is reported for the other, and no finding speaks of the store.</then>
+            <then>The link to the file that does not exist is reported as missing, the other is reported as a link without a recorded baseline (REQ-CORE-CHECK-UNRECORDED), and no finding speaks of the store.</then>
           </criterion>
           <criterion id="CRIT-CHECK-STORE-ENTRY">
             <given>A project with two implements links and no linked file changed, where the entry of the first edge in the baseline store is in turn a number, an object, null, and a text in no form this version reads</given>
@@ -2624,12 +2623,97 @@
           <criterion id="CRIT-CHECK-STORE-OWN-ID">
             <given>A project with an implements edge whose identifier is constructor, its file unchanged, and a baseline store that holds no entry for it</given>
             <when>It is checked</when>
-            <then>The check returns its verdict without an exception and reports nothing for the edge.</then>
+            <then>The check returns its verdict without an exception, and reports the edge as a link without a recorded baseline, as it does for any other edge without an entry.</then>
           </criterion>
           <criterion id="CRIT-CHECK-STORE-ONE-READING">
             <given>A project with the baseline store in each of the unreadable states above, and once with a readable store</given>
             <when>A link to an existing source file is recorded with the link operation, and the project is checked</when>
             <then>For each unreadable state the link operation refuses and the check fails, and both name the store file; with the readable store the link is recorded and the check does not speak of the store.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CORE-CHECK-UNRECORDED" type="FR" title="The check fails on a link to code that has no recorded baseline" status="approved" priority="must" appliesTo="core cli mcp">
+        <statement>
+          The check function SHALL report an implements link as a link
+          without a recorded baseline where its address names a file or a
+          directory that exists on the machine and the baseline store holds
+          no entry for its edge, and SHALL fail on it at every strictness
+          level, as it fails on a linked artifact that is missing or has
+          changed. This SHALL hold whatever the reason that there is no
+          entry: none was ever recorded, the entry was taken out of the
+          store, or the store is not there. The finding SHALL name the edge
+          and its address. For a file it SHALL name the command that
+          records the baseline. For a directory it SHALL say that a
+          directory has no content to record, and that the link has to
+          name a file. A link whose file does not exist SHALL be reported
+          as missing, as before, and not as this. A link whose address
+          names no file on the machine, which is an address with a scheme
+          other than file, SHALL be passed over, as before. The check
+          function, rqml check and the MCP check tool SHALL each name
+          every such link in their result.
+        </statement>
+        <rationale>
+          A link to code is compared with the content that was recorded for
+          it. Where nothing is recorded the check looks for the file only,
+          and passes whatever the file holds. Tried on the released build
+          (cli 0.12.5), with a linked file changed after its baseline was
+          recorded: the check fails. With the entry of that edge taken out
+          of the store, and with the store deleted, nothing is reported for
+          the file at any level. A link recorded before its file is written
+          gets no baseline, and rqml link does not say so; once the file is
+          there the link passes for good, whatever is written into the
+          file. A link to a directory passes whatever changes in the
+          directory. So the cheapest way past the gate is to delete the one
+          file the gate compares against, or one line of it, and nothing
+          reports that. REQ-CORE-DRIFT-BASELINE asks for a recorded hash
+          for each linked artifact, and nothing checks that there is one.
+          In this repository one of 146 links to code has no entry
+          (E-IMPL-CORE-ADR-REFS), so the gate has not watched that file
+          since the link was written.
+        </rationale>
+        <notes>
+          A project that passes today and has links without an entry fails
+          its first check on the version that carries this. Recording the
+          baseline of each such link settles it (REQ-LOOP-RELINK), and
+          shows in the baseline store as one new line for each. An
+          implements link to an address that is no file on the machine is
+          still never compared; that is a matter of its own.
+        </notes>
+        <acceptance>
+          <criterion id="CRIT-UNRECORDED-ENTRY">
+            <given>A project with two implements links and their baseline entries, no linked file changed, and the entry of the first edge taken out of the baseline store</given>
+            <when>The project is checked at each of the four levels by the check function, by rqml check, and by the MCP check tool</when>
+            <then>Every check fails, says that drift failed, and reports the first link as a link without a recorded baseline; nothing is reported for the second; rqml check exits non-zero.</then>
+          </criterion>
+          <criterion id="CRIT-UNRECORDED-STORE">
+            <given>The same project with both entries recorded, and the baseline store then deleted</given>
+            <when>It is checked</when>
+            <then>Both links are reported as links without a recorded baseline, the check fails, and no finding speaks of the store.</then>
+          </criterion>
+          <criterion id="CRIT-UNRECORDED-NEVER">
+            <given>A project with a valid spec, where an implements link was recorded with the link operation before its file existed, and the file was written afterwards</given>
+            <when>It is checked</when>
+            <then>The link is reported as a link without a recorded baseline, and the check fails.</then>
+          </criterion>
+          <criterion id="CRIT-UNRECORDED-SETTLED">
+            <given>A project with three implements links, where two have no entry in the baseline store and the third has one</given>
+            <when>The baselines of the two are recorded by a refresh of their edges, and the project is checked</when>
+            <then>The check reports no drift, and the entry of the third edge is byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-UNRECORDED-DIRECTORY">
+            <given>A project with an implements link whose address names a directory that exists</given>
+            <when>It is checked</when>
+            <then>The link is reported as a link without a recorded baseline, the finding says that a directory cannot be recorded, and the check fails.</then>
+          </criterion>
+          <criterion id="CRIT-UNRECORDED-MISSING">
+            <given>A project with an implements link without an entry, whose file does not exist</given>
+            <when>It is checked</when>
+            <then>The link is reported as missing, and not as a link without a recorded baseline.</then>
+          </criterion>
+          <criterion id="CRIT-UNRECORDED-OTHER">
+            <given>A project with no baseline store, an implements link to an address with the scheme https, and a verifiedBy link to a test file that exists</given>
+            <when>It is checked</when>
+            <then>Nothing is reported for either link.</then>
           </criterion>
         </acceptance>
       </req>
@@ -2931,6 +3015,37 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CLI-REFRESH-SEVERAL" type="FR" title="rqml link --refresh takes several edges" status="approved" priority="should" appliesTo="cli">
+        <statement>
+          rqml link --refresh SHALL take one or several edge identifiers,
+          and SHALL re-record the baselines of all of them or of none, as
+          the refresh of the library does (REQ-CORE-LINK-BASELINE). Where
+          one of them cannot be refreshed it SHALL name each such edge with
+          its reason, record nothing, and exit non-zero. The command SHALL
+          NOT pass over an argument without saying so.
+        </statement>
+        <rationale>
+          Tried on the released build (cli 0.12.5): rqml link --refresh
+          with two identifiers re-records the first, says nothing of the
+          second, and exits with 0. The check then still fails on the
+          second. A project with several links without a baseline
+          (REQ-CORE-CHECK-UNRECORDED) needs one run of the command for
+          each. The library refreshes several edges in one call, for all
+          of them or for none, and the command does not reach it.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-CLI-REFRESH-SEVERAL">
+            <given>A project with three implements links, where two have no entry in the baseline store and the file of the third was changed after its baseline was recorded</given>
+            <when>rqml link --refresh is run once with the identifiers of the first two edges</when>
+            <then>Both entries are recorded, the entry of the third edge and the spec file are byte-identical, and rqml check reports the third link as changed and nothing else.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-REFRESH-NONE">
+            <given>The same project before the refresh</given>
+            <when>rqml link --refresh is run with the identifier of the first edge together with that of an edge whose file does not exist, and once together with an identifier that no edge has</when>
+            <then>Each time the command names the edge that cannot be refreshed with its reason and exits non-zero, and the baseline store is byte-identical.</then>
+          </criterion>
+        </acceptance>
+      </req>
     </reqPackage>
 
     <reqPackage id="PKG-MCP" title="MCP server (rqml-mcp)" ownerRef="STK-TOOLBUILDERS">
@@ -3084,6 +3199,57 @@
             <given>A linked artifact intentionally modified after its baseline was recorded</given>
             <when>Refresh mode runs with the edge id</when>
             <then>The spec document is byte-identical and a subsequent check reports no drift for that edge.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-LOOP-LINK-UNRECORDED" type="FR" title="The link operation says when it records no baseline" status="approved" priority="must" appliesTo="cli mcp">
+        <statement>
+          Where rqml link or the MCP link tool writes or repoints an
+          implements link and records no baseline for it, its answer SHALL
+          say that none was recorded, and why: the file is not there, the
+          address names a directory, or the address names no file on the
+          machine. Where the check fails on the link as it stands
+          (REQ-CORE-CHECK-LEVELS, REQ-CORE-CHECK-UNRECORDED), the answer
+          SHALL say that as well. The link SHALL be written as before, and
+          a link for which a baseline is recorded SHALL be answered as
+          before.
+        </statement>
+        <rationale>
+          Tried on the released build (cli 0.12.5): rqml link for a file
+          that is not there, for a directory, and for an https address
+          writes the link and prints the same line as for a recorded link,
+          less the two words "baseline recorded". The MCP link tool answers
+          baselineRecorded: false and gives no reason. The result of the
+          library holds the reason (REQ-CORE-LINK-BASELINE), and neither
+          caller passes it on. A link written before its file is a usual
+          case, and the moment it is written is the one moment its author
+          looks at it.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-LINK-UNRECORDED-FILE">
+            <given>A project with a valid spec and a requirement</given>
+            <when>An implements link to a file that does not exist is recorded by rqml link, and by the MCP link tool</when>
+            <then>Each writes the link, and its answer says that no baseline was recorded because the file is not there, and that the check fails on the link.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-UNRECORDED-DIRECTORY">
+            <given>The same project</given>
+            <when>An implements link to a directory that exists is recorded by each</when>
+            <then>Each writes the link, and its answer says that no baseline was recorded because a directory cannot be recorded, and that the check fails on the link.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-UNRECORDED-ADDRESS">
+            <given>The same project</given>
+            <when>An implements link to an address with the scheme https is recorded by each</when>
+            <then>Each writes the link, and its answer says that no baseline was recorded because the address names no file on the machine.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-UNRECORDED-REPOINT">
+            <given>The same project with an implements link to a file that exists, and its baseline entry</given>
+            <when>The link is repointed by each to a file that does not exist</when>
+            <then>Each answer says that no baseline was recorded for the new address, and why.</then>
+          </criterion>
+          <criterion id="CRIT-LINK-RECORDED-AS-BEFORE">
+            <given>The same project</given>
+            <when>An implements link to a file that exists, and a verifiedBy link to a test file, are recorded by each</when>
+            <then>The answer for the first says that a baseline was recorded. The answer for the second carries no warning, since a verifiedBy link carries no baseline.</then>
           </criterion>
         </acceptance>
       </req>
@@ -4013,7 +4179,7 @@
     <edge id="E-DEP-CLI-LINK-SPEC-DIRECTORY-CORE-SPEC-DISCOVERY" type="dependsOn" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="REQ-CORE-SPEC-DISCOVERY" status="draft" createdBy="rqml"/>
     <edge id="E-MIT-CLI-LINK-SPEC-DIRECTORY-RISK-DRIFT" type="mitigates" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="RISK-DRIFT" status="draft" createdBy="rqml"/>
     <edge id="E-IMPL-CORE-CHECK-STORE-READ" type="implements" from="packages/core/src/check/verdict.ts#checkDocument" fromKind="code" fromTitle="The check reads the baseline store with the reader of the link operations and fails where it cannot be read" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
-    <edge id="E-IMPL-CORE-CHECK-STORE-READ-ENTRY" type="implements" from="packages/core/src/check/drift.ts#filesystemResolver" fromKind="code" fromTitle="An entry counts under the edge's own identifier, and one that cannot be read makes the link changed" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-STORE-READ-ENTRY" type="implements" from="packages/core/src/check/drift.ts#judge" fromKind="code" fromTitle="An entry counts under the edge's own identifier, and one that cannot be read makes the link changed" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
     <edge id="E-IMPL-CORE-CHECK-STORE-READ-MCP" type="implements" from="packages/mcp/src/tools.ts#callTool" fromKind="code" fromTitle="rqml_check carries the finding on a baseline store that cannot be read" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-CHECK-STORE-READ" type="verifiedBy" from="REQ-CORE-CHECK-STORE-READ" to="packages/core/test/check-store.test.ts" toKind="test" toTitle="The check and a baseline store in each state, at every level" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CORE-CHECK-STORE-READ-CLI" type="verifiedBy" from="REQ-CORE-CHECK-STORE-READ" to="packages/cli/test/check-store.test.ts" toKind="test" toTitle="rqml check: exit code and finding for a baseline store in each state" status="draft" createdBy="rqml"/>
@@ -4023,6 +4189,35 @@
     <edge id="E-IMPL-CLI-LINK-SPEC-DIRECTORY-FORM" type="implements" from="packages/core/src/edit/link.ts#endpointForm" fromKind="code" fromTitle="How an endpoint reads by its form: identifier, address or path" to="REQ-CLI-LINK-SPEC-DIRECTORY" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CLI-LINK-SPEC-DIRECTORY" type="verifiedBy" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="packages/cli/test/link-directory.test.ts" toKind="test" toTitle="rqml link run in a subdirectory, in the parent directory and with --base-dir" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CLI-LINK-SPEC-DIRECTORY-ADDRESS" type="verifiedBy" from="REQ-CLI-LINK-SPEC-DIRECTORY" to="packages/core/test/address-from.test.ts" toKind="test" toTitle="The address of a path from another directory" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CORE-CHECK-UNRECORDED-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CORE-CHECK-UNRECORDED" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-CHECK-UNRECORDED-CORE-CHECK-LEVELS" type="refines" from="REQ-CORE-CHECK-UNRECORDED" to="REQ-CORE-CHECK-LEVELS" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CORE-CHECK-UNRECORDED-CORE-DRIFT-BASELINE" type="refines" from="REQ-CORE-CHECK-UNRECORDED" to="REQ-CORE-DRIFT-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CORE-CHECK-UNRECORDED-CORE-CHECK-STORE-READ" type="dependsOn" from="REQ-CORE-CHECK-UNRECORDED" to="REQ-CORE-CHECK-STORE-READ" status="draft" createdBy="rqml"/>
+    <edge id="E-MIT-CORE-CHECK-UNRECORDED-RISK-DRIFT" type="mitigates" from="REQ-CORE-CHECK-UNRECORDED" to="RISK-DRIFT" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-LOOP-LINK-UNRECORDED-GOAL-ENFORCEMENT" type="satisfies" from="REQ-LOOP-LINK-UNRECORDED" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-LOOP-LINK-UNRECORDED-LOOP-LINK" type="refines" from="REQ-LOOP-LINK-UNRECORDED" to="REQ-LOOP-LINK" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-LOOP-LINK-UNRECORDED-LOOP-RELINK" type="refines" from="REQ-LOOP-LINK-UNRECORDED" to="REQ-LOOP-RELINK" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-LOOP-LINK-UNRECORDED-CORE-LINK-BASELINE" type="dependsOn" from="REQ-LOOP-LINK-UNRECORDED" to="REQ-CORE-LINK-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-LOOP-LINK-UNRECORDED-CORE-CHECK-UNRECORDED" type="dependsOn" from="REQ-LOOP-LINK-UNRECORDED" to="REQ-CORE-CHECK-UNRECORDED" status="draft" createdBy="rqml"/>
+    <edge id="E-MIT-LOOP-LINK-UNRECORDED-RISK-DRIFT" type="mitigates" from="REQ-LOOP-LINK-UNRECORDED" to="RISK-DRIFT" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CLI-REFRESH-SEVERAL-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CLI-REFRESH-SEVERAL" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CLI-REFRESH-SEVERAL-LOOP-RELINK" type="refines" from="REQ-CLI-REFRESH-SEVERAL" to="REQ-LOOP-RELINK" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-REFRESH-SEVERAL-CORE-LINK-BASELINE" type="dependsOn" from="REQ-CLI-REFRESH-SEVERAL" to="REQ-CORE-LINK-BASELINE" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-REFRESH-SEVERAL-CORE-CHECK-UNRECORDED" type="dependsOn" from="REQ-CLI-REFRESH-SEVERAL" to="REQ-CORE-CHECK-UNRECORDED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-UNRECORDED" type="implements" from="packages/core/src/check/drift.ts#judge" fromKind="code" fromTitle="A link whose file or directory exists and has no entry in the baseline given is unrecorded, and is drift" to="REQ-CORE-CHECK-UNRECORDED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CORE-CHECK-UNRECORDED-VERDICT" type="implements" from="packages/core/src/check/verdict.ts#checkDocument" fromKind="code" fromTitle="The check gives the entries of the store as the baseline wherever the store can be read, also where it is not there" to="REQ-CORE-CHECK-UNRECORDED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-UNRECORDED" type="verifiedBy" from="REQ-CORE-CHECK-UNRECORDED" to="packages/core/test/check-unrecorded.test.ts" toKind="test" toTitle="What the check reports for a link without a recorded baseline, and what its finding says" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-UNRECORDED-LEVELS" type="verifiedBy" from="REQ-CORE-CHECK-UNRECORDED" to="packages/core/test/check-store.test.ts" toKind="test" toTitle="The sample projects with links without an entry, at every level" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-UNRECORDED-CLI" type="verifiedBy" from="REQ-CORE-CHECK-UNRECORDED" to="packages/cli/test/check-store.test.ts" toKind="test" toTitle="rqml check: exit code and drift list for links without an entry" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CORE-CHECK-UNRECORDED-PARITY" type="verifiedBy" from="REQ-CORE-CHECK-UNRECORDED" to="packages/mcp/test/check-parity.test.ts" toKind="test" toTitle="Library, CLI and MCP name the same links without a recorded baseline" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-LOOP-LINK-UNRECORDED" type="implements" from="packages/core/src/link/index.ts#writeLink" fromKind="code" fromTitle="The link result says what the address names and whether the check fails on the link" to="REQ-LOOP-LINK-UNRECORDED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-LOOP-LINK-UNRECORDED-CLI" type="implements" from="packages/cli/src/commands/link.ts#unrecordedLine" fromKind="code" fromTitle="rqml link prints a second line, and two fields with --json, where no baseline was recorded" to="REQ-LOOP-LINK-UNRECORDED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-LOOP-LINK-UNRECORDED-MCP" type="implements" from="packages/mcp/src/tools.ts#callTool" fromKind="code" fromTitle="rqml_link answers with the reason and with whether the check fails" to="REQ-LOOP-LINK-UNRECORDED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-LOOP-LINK-UNRECORDED" type="verifiedBy" from="REQ-LOOP-LINK-UNRECORDED" to="packages/core/test/link-unrecorded.test.ts" toKind="test" toTitle="What a link operation says of each kind of address it records no baseline for" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-LOOP-LINK-UNRECORDED-CLI" type="verifiedBy" from="REQ-LOOP-LINK-UNRECORDED" to="packages/cli/test/link-unrecorded.test.ts" toKind="test" toTitle="rqml link: the second line and the JSON fields" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-LOOP-LINK-UNRECORDED-MCP" type="verifiedBy" from="REQ-LOOP-LINK-UNRECORDED" to="packages/mcp/test/link-unrecorded.test.ts" toKind="test" toTitle="rqml_link beside rqml link --json, for each kind of address" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-REFRESH-SEVERAL" type="implements" from="packages/cli/src/commands/link.ts#runRefresh" fromKind="code" fromTitle="rqml link --refresh gives every edge named to the library in one call" to="REQ-CLI-REFRESH-SEVERAL" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-REFRESH-SEVERAL" type="verifiedBy" from="REQ-CLI-REFRESH-SEVERAL" to="packages/cli/test/link-unrecorded.test.ts" toKind="test" toTitle="rqml link --refresh with several edges: all or none, and no argument passed over" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->

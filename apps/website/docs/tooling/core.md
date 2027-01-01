@@ -41,7 +41,8 @@ ESM, TypeScript types included, Node 18+.
   paths), so an editor/agent hook or CI can block before non-approved code lands.
 - **Drift** — resolve the external locators of `implements` edges and report links
   whose target is **missing** or — against a recorded content-hash baseline —
-  **changed**. Where the locator names a `#fragment` with exact semantics, a
+  **changed**, or **unrecorded** where the baseline holds no entry for a file
+  that is there. Where the locator names a `#fragment` with exact semantics, a
   file that changed around unchanged evidence is separated out as
   **context-changed** rather than reported as drift.
 - **Check** — `check()` gives the gate's verdict for a project at a strictness
@@ -173,15 +174,30 @@ else. The level is required, so a level can never be assumed by accident.
 
 The function reads the baseline store itself, with the reader of the link
 operations (`readBaselineStore`), from the directory that code links resolve
-against. A store that is not there is a store without entries. A store that is
-there and cannot be read (it cannot be opened, its text is not JSON, or the JSON
-is not an object) fails the check at every level: `failed.drift` is true, and
+against. A store that is not there is a store without entries: no finding speaks
+of the store, and every link to a file that exists is then `unrecorded`. A store
+that is there and cannot be read (it cannot be opened, its text is not JSON, or
+the JSON is not an object) fails the check at every level: `failed.drift` is true, and
 `diagnostics` holds one finding with `source: "drift"`, `severity: "error"` and
 `rule: "unreadable-baseline-store"`, whose message names the file and the reason.
 `drift` then lists the linked files that are missing and no other, since what the
 others were compared with is not known. An entry that is not a text in a form
 this version reads makes its link `changed`. So no store that `recordLink`
 refuses passes the check.
+
+`drift` lists the links the check fails on at every level, and the `status` of
+each says why: `missing` (the file is not there), `changed` (it does not match
+the entry recorded for the link) or `unrecorded` (the file or directory is there,
+and the store holds no entry for the link). The finding of an unrecorded link has
+`rule: "unrecorded-implementation"`. For a file it names the command that records
+the baseline; for a directory it says that a directory has no content to record
+and that the link has to name a file. A directory is `unrecorded` also where the
+store holds an entry under its edge, as it does after a repoint from a file: the
+entry is the record of that file, and a directory has no content to compare it
+with. A link to an address that is no file on the
+machine (`https:`, `urn:`) is not compared. Before 0.14.0 a link without an entry
+passed, whatever its file held, so deleting the store or one entry of it switched
+the comparison off.
 
 ### Coverage and drift
 
@@ -200,7 +216,8 @@ const drift = detectDrift(document, {
   baseline: loadBaseline(process.cwd()),   // .rqml/baseline.json, written by `rqml link`
 });
 // → { links, drifted, contextChanged, diagnostics }
-//   drifted        = implements links whose code is missing — or changed vs. its baseline hash
+//   drifted        = implements links whose code is missing, changed vs. its baseline hash,
+//                    or without an entry in the baseline given (status: "unrecorded")
 //   contextChanged = the file changed, but the `#fragment` the locator names did not
 ```
 
@@ -209,10 +226,18 @@ and testable without touching the filesystem. `computeBaseline()` /
 `saveBaseline()` produce and persist the content hashes the `changed` state is
 judged against.
 
+Whether a link without an entry is reported depends on whether you give a
+baseline. With one, also an empty one, a link to a file that exists and has no
+entry is `unrecorded`, and is among `drifted`. Without one (`baseline` left out,
+or `undefined`), `detectDrift` judges whether the files exist and nothing else,
+as it always did. `ArtifactStatus` has the value `"unrecorded"` since 0.14.0, so
+code that handles each value of the type has one more to handle.
+
 `loadBaseline()` is the lenient reader: it answers `undefined` for a store that
 cannot be read, as for one that is not there, and leaves out every entry that is
-not a text. That is right for a report and wrong for a gate, and `check()` does
-not use it. To tell the two cases apart yourself, call `readBaselineStore()` and
+not a text. With it, a project without a store is judged by existence alone, and
+an entry that is no text reads as no entry. That is right for a report and wrong
+for a gate, and `check()` does not use it. To tell the two cases apart yourself, call `readBaselineStore()` and
 pass its `entries`: `detectDrift` takes entries of any kind, and reports a link
 whose entry it cannot read as `changed`.
 
@@ -279,6 +304,13 @@ if (linked.ok) {
   // a file that does not exist, a web address, or a link type that carries none.
   // baseline.cause says which as a value, baseline.reason in words.
   linked.baseline.recorded ? linked.baseline.hash : linked.baseline.reason;
+  // Where the link carries a baseline and none could be recorded
+  // (cause "unhashable"), the result also says what the address names and
+  // whether the check fails on the link as it stands:
+  if (!linked.baseline.recorded && linked.baseline.cause === "unhashable") {
+    linked.baseline.artifact;   // "missing-file" | "directory" | "unreadable-file" | "not-a-file"
+    linked.baseline.checkFails; // the judgement of check() itself, for this link
+  }
 } else {
   // Nothing was written. linked.error says why; linked.diagnostics holds the
   // validator's findings where the edited document would not validate, and
@@ -291,7 +323,8 @@ repointLink(target, { artifactId: "REQ-PAY-001", uri: "src/payments/charge.ts", 
 // Accept intentional changes: one edge, or several in one call. Several are
 // recorded for all of them or for none, and the spec file is never written.
 const refreshed = refreshBaselines(target, ["E-IMPL-PAY-001", "E-IMPL-PAY-002"]);
-if (!refreshed.ok) refreshed.edges; // each edge that cannot be refreshed, with its reason
+if (!refreshed.ok) refreshed.edges; // each edge that cannot be refreshed, with its reason,
+                                    // and with what its address names where that is why
 
 // Takes the edge out of the spec file and its entry out of the baseline store.
 removeLink(target, { edgeId: "E-IMPL-PAY-001" });
@@ -313,6 +346,21 @@ with an external locator. Any other link is written, repointed and removed
 without the store being read. Where a repoint names a file that cannot be hashed,
 the entry recorded for the edge before stays, and the result says so: the file
 is then compared with what was last accepted once it is there.
+
+Where an implements link is written and no baseline can be recorded for it, the
+reason is worded for what the address names — a file that is not there, a
+directory, a file that cannot be read, or no file on this machine — and
+`baseline.artifact` holds the same as a value. `baseline.checkFails` says whether
+`check()` fails on the link as it stands. It is the judgement of the check
+itself, made against the store as the operation left it: true for a file that is
+missing, for a directory and for a file that cannot be read, and false for an
+address that is no file, which the check does not compare. These two fields are
+required in that one case of the result's type, so code that builds such a
+result itself (a stand-in for `recordLink` in a test, say) has to give them;
+code that reads a result compiles as before. `rqml link` and
+`rqml_link` pass both on, so neither holds a rule of its own about it. A link
+that carries no baseline, and one whose baseline was recorded, are answered as
+before.
 
 What an operation adds is written as the document is written: with its line
 ends, also inside notes of several lines, and with its step of indentation. A

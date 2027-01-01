@@ -130,7 +130,16 @@ describe("rqml link and the baseline file", () => {
   it("is no error where the link carries no baseline, or its file is not there", async () => {
     expect(await link("src/none.ts", "REQ-A")).toBe(EXIT.OK);
     expect(await link("REQ-A", "REQ-B", "--type", "dependsOn")).toBe(EXIT.OK);
-    expect(out.join("")).not.toContain("baseline recorded");
+    // The first says that it recorded none, on a line of its own
+    // (REQ-LOOP-LINK-UNRECORDED). The second carries none, and says nothing.
+    expect(out.join("")).toBe(
+      [
+        "✓ src/none.ts —implements→ REQ-A (E-IMPL-A, draft)",
+        '! no baseline recorded for E-IMPL-A: "src/none.ts" names a file that is not there. rqml check fails on this link as it stands.',
+        "✓ REQ-A —dependsOn→ REQ-B (E-DEP-A-B, draft)",
+        "",
+      ].join("\n"),
+    );
     expect(err.join("")).toBe("");
     expect(existsSync(store)).toBe(false);
   });

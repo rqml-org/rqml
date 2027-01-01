@@ -73,7 +73,8 @@ rqml check                     # the gate — validation + coverage + drift
 
 The `link` step also records a content hash of the implementation in
 `.rqml/baseline.json`, so a later `rqml check` catches code that *changed* after
-it was linked — not just code that disappeared.
+it was linked — not just code that disappeared. A link to a file that has no
+recorded hash fails the check too.
 
 This loop is the **Code** and **Verify** half of the
 [five-stage RQML development process](../development-process/index.md); the

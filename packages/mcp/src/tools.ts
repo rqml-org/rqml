@@ -32,6 +32,7 @@ import {
   skeletonSection,
   sliceToMarkdown,
 } from "@rqml/core";
+import type { BaselineOutcome } from "@rqml/core/link";
 
 /** Minimal JSON-schema tool descriptor (matches the MCP `Tool` shape). */
 export interface ToolDef {
@@ -95,7 +96,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "rqml_check",
     description:
-      "Run the deterministic check — document validation, trace coverage (goal → requirement → implementation → verification), and drift on linked files — and return a pass/fail verdict.",
+      "Run the deterministic check — document validation, trace coverage (goal → requirement → implementation → verification), and drift on linked files — and return a pass/fail verdict. drift lists each implements link whose file is missing, has changed since its baseline was recorded, or has no recorded baseline (status: missing | changed | unrecorded); any of them fails the check at every level.",
     inputSchema: {
       type: "object",
       properties: {
@@ -248,7 +249,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "rqml_link",
     description:
-      "Record or maintain a trace edge in the spec FILE and its drift baseline. Modes: append (default) adds a new edge of any trace type between two endpoints (each a declared artifact id or an external URI; implements/verifiedBy are auto-oriented, other types are recorded exactly from → to); update repoints an existing implements/verifiedBy edge's external locator; refresh re-records the drift baseline for one edge without touching the spec. New edges are stamped status=draft and createdBy unless overridden. Writes to disk — requires path (explicit caller intent per REQ-MCP-READONLY).",
+      "Record or maintain a trace edge in the spec FILE and its drift baseline. Modes: append (default) adds a new edge of any trace type between two endpoints (each a declared artifact id or an external URI; implements/verifiedBy are auto-oriented, other types are recorded exactly from → to); update repoints an existing implements/verifiedBy edge's external locator; refresh re-records the drift baseline for one edge without touching the spec. New edges are stamped status=draft and createdBy unless overridden. Where an implements link is written and no baseline is recorded for it (its file is not there, it names a directory, its file cannot be read, or it names no file on this machine), the answer holds baselineRecorded: false with baselineReason, which says which, and checkFails, which says whether rqml_check fails on the link as it stands (it does for each but the last). Writes to disk — requires path (explicit caller intent per REQ-MCP-READONLY).",
     inputSchema: {
       type: "object",
       properties: {
@@ -649,6 +650,15 @@ export async function callTool(
           throw new Error(baseline.reason);
         }
       };
+      // What the answer says beside `baselineRecorded: false` for a link that
+      // carries a baseline and got none: the reason of the library, and
+      // whether the check fails on the link as it stands
+      // (REQ-LOOP-LINK-UNRECORDED, ADR-0031 point 7). Nothing for a link
+      // whose baseline was recorded, and nothing for one that carries none.
+      const unrecorded = (baseline: BaselineOutcome) =>
+        baseline.recorded || baseline.cause !== "unhashable"
+          ? {}
+          : { baselineReason: baseline.reason, checkFails: baseline.checkFails };
 
       if (mode === "refresh") {
         // Edge-scoped on purpose: the spec document is never touched, and no
@@ -697,6 +707,7 @@ export async function callTool(
           artifactId,
           uri,
           baselineRecorded: result.baseline.recorded,
+          ...unrecorded(result.baseline),
           previousUri: result.previousUri,
         };
       }
@@ -735,6 +746,7 @@ export async function callTool(
         to: result.to,
         status: request.status ?? "draft",
         baselineRecorded: result.baseline.recorded,
+        ...unrecorded(result.baseline),
       };
     }
     default:

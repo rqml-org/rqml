@@ -223,11 +223,12 @@ Order matters here, and the obvious order is the one that locks you out.
 1. **Merge the workflow to `main` first and let it run.** Do not create the
    ruleset yet.
 2. **Read the first red run.** Almost every day-one failure on an existing
-   repository is `changed-implementation` (code moved on after `rqml link`) or
-   `missing-implementation` (files moved). Both are re-pin and repoint work, not
-   spec work: `rqml link --refresh <edge-id>` per drifted edge, and
-   `rqml link <REQ-ID> <new-path> --update` per moved file. Do this in one
-   "baseline the world" pull request, reviewed as such.
+   repository is `changed-implementation` (code moved on after `rqml link`),
+   `missing-implementation` (files moved) or `unrecorded-implementation` (a link
+   that never got a baseline, or lost it). All three are re-pin and repoint
+   work, not spec work: `rqml link --refresh <edge-id> ...` for the drifted and
+   the unrecorded edges, and `rqml link <REQ-ID> <new-path> --update` per moved
+   file. Do this in one "baseline the world" pull request, reviewed as such.
 3. **Only when the workflow is green on `main` do you create the ruleset.**
    Requiring a check that has never reported green blocks every pull request in
    the repository, including the one that would fix it.
@@ -427,19 +428,47 @@ visible rather than invisible.
 ## The drift baseline in CI
 
 `rqml link` records a drift baseline (see [Drift
-baselines](../tooling/cli.md#drift-baselines)). What CI adds is a way to notice
-when it is missing.
+baselines](../tooling/cli.md#drift-baselines)). CI has it only if it is
+committed.
 
 Each `rqml link` — and each `rqml link --refresh` — records a sha256 hash of the
-one file it just linked into `.rqml/baseline.json`; the file accumulates one entry
-per `implements` edge. That file is what lets `check` tell you code *changed*.
-Without it, drift detection silently falls back to "does this file still exist",
-and a rewritten implementation sails through green.
+file it just linked into `.rqml/baseline.json`; the file accumulates one entry
+per `implements` edge. That entry is what lets `check` tell you code *changed*.
 
-There is no warning for a baseline that is **missing**. No note, no non-zero
-code, no hint in the output: the project looks like one that never recorded a
-baseline. It is the single highest-impact CI pitfall, precisely because the build
-looks like it is protecting you.
+A link to a file that has **no entry** fails the check, with the finding
+`unrecorded-implementation` and exit `2` at every level: the check has nothing to
+compare the file with, and says so. That holds whatever the reason — the link was
+written before its file, the entry was taken out, or the whole file is
+**missing**. A baseline that was never committed therefore gives one finding for
+each link to code, and a red build.
+
+### Upgrading to 0.13.0
+
+:::caution Changed in `@rqml/cli` 0.13.0
+Earlier versions looked for the file only where a link had no entry, and passed
+whatever it held. A missing `.rqml/baseline.json` gave no warning at all, and the
+build looked like it was protecting you. A build pinned to an earlier version
+still behaves so.
+:::
+
+A project with links that have no entry fails its first run on 0.13.0, with no
+change to the code. Each finding names its edge. Record them in one run, which
+records all of them or none, and commit the result:
+
+```bash
+rqml check                                           # lists each unrecorded edge
+rqml link --refresh E-IMPL-PAY-001 E-IMPL-PAY-002    # the edges the check named
+git add .rqml/baseline.json
+```
+
+Recording accepts each file as it is today, since there is nothing to compare it
+with. Review the files, or at least the list: the pull request shows one new line
+in `.rqml/baseline.json` for each link. A version before 0.13.0 records them just
+as well, one edge for each run of `rqml link --refresh`, so a build that takes the
+newest release can be prepared before it arrives.
+
+A link to a directory cannot be recorded: repoint it at a file
+(`rqml link <REQ-ID> <path> --update`).
 
 A baseline that is there and **cannot be read** is another matter: the check
 fails. A file left with merge conflict markers, an empty file, JSON that is not an
@@ -489,8 +518,10 @@ and none of them gitignores it. Two consequences worth knowing:
   structurally — "a test link exists" — through the coverage classes at `strict`,
   not by content.
 
-Because the failure is silent, make it loud yourself. Open
-`.github/workflows/rqml.yml` and add the assertion directly above the gate step.
+The gate fails on a missing baseline by itself since 0.13.0, with one finding for
+each link. An assertion above the gate step says the same in one line, and it
+still protects a build that is pinned to an earlier version, where the failure is
+silent. Open `.github/workflows/rqml.yml` and add it directly above the gate step.
 The `- name:` must line up in the same column as the steps around it — YAML
 rejects the file outright if the indentation is off, and the Actions tab shows it
 as `Invalid workflow file`. Your `steps:` block should end up reading:
@@ -695,8 +726,9 @@ jobs:
       - run: npm run build
       - run: npm test
 
-      # Without this file, `rqml check` cannot detect changed code — and says so
-      # nowhere. Fail loudly rather than passing blindly.
+      # Without this file `rqml check` has nothing to compare the code with.
+      # Since 0.13.0 it fails on every link then; before, it passed blindly.
+      # One line here says which it is.
       - name: Drift baseline is committed
         run: |
           test -s .rqml/baseline.json || {
@@ -833,7 +865,8 @@ lists every code link if you need to look one up.
 | `unresolved-local-ref`, duplicate id, bad `rqml:` locator, exit `1` | Referential integrity: an id that does not exist, or two that clash | Fix the reference. These live in code, not the XSD — your editor's XML validator will not catch them |
 | `missing-implementation`, exit `2` | An `implements` edge points at a file that is not there | The file moved: `rqml link <REQ-ID> <new-path> --update`. Or check the path's *case* — CI is case-sensitive even if your laptop is not |
 | `changed-implementation`, exit `2` | Linked code no longer matches the hash recorded when it was linked | Unintentional: fix the code or negotiate a spec change. Intentional: `rqml link --refresh <edge-id>`, and commit the baseline in the same pull request |
-| `unreadable-baseline-store`, exit `2` | `.rqml/baseline.json` beside the spec is there and cannot be read: merge conflict markers, invalid JSON, JSON that is not an object, or no permission. No linked file was compared with its hash this run | Repair the file. After a merge, resolve its conflict by keeping the entries of both sides, then `rqml link --refresh <edge-id>` for any edge you are not sure of. Do not delete the file: that passes, and disarms the gate |
+| `unrecorded-implementation`, exit `2` | An `implements` edge points at a file that is there and has no entry in `.rqml/baseline.json`: the link was written before its file, its entry was taken out, or the baseline was never committed. Nothing is known of what the file held when it was linked | Read the file, then `rqml link --refresh <edge-id> ...` (several edges in one run) and commit the baseline. Where the finding says the link names a **directory**, repoint it at a file: `rqml link <REQ-ID> <path> --update` |
+| `unreadable-baseline-store`, exit `2` | `.rqml/baseline.json` beside the spec is there and cannot be read: merge conflict markers, invalid JSON, JSON that is not an object, or no permission. No linked file was compared with its hash this run | Repair the file. After a merge, resolve its conflict by keeping the entries of both sides, then `rqml link --refresh <edge-id>` for any edge you are not sure of. Do not delete the file: every link is then reported as `unrecorded-implementation`, and what each file was compared with is lost |
 | `unverified-requirement`, `strict` only | A requirement has no verification edge | `rqml link <REQ-ID> ./<test-path> --type verifiedBy` — the leading `./` is required, or a bare filename is read as an artifact id |
 | `uncovered-goal`, `strict` only | A goal or quality goal that no requirement satisfies | Add a `satisfies` edge, or drop the goal |
 | `orphan-requirement`, `strict` only | A requirement with no outgoing `satisfies` edge to a goal, quality goal, scenario, misuse case, or edge case | Add a `satisfies` edge to one of those — no other edge type clears it — or reconsider why the requirement exists |
@@ -843,10 +876,11 @@ lists every code link if you need to look one up.
 | exit `64` | You invoked the command wrong | A workflow bug, not a spec problem. Note that a *bad flag value* fails loudly like this, but an **unknown flag name is silently ignored** — `--strictnes strict` runs at the declared level, or `standard`, and can exit 0 |
 
 Two habits make this table rarely necessary. First, never hand-edit
-`.rqml/baseline.json`, and never delete it to make CI green — deleting it works
-instantly and permanently disarms changed-code detection for every edge in the
-spec. `rqml link --refresh` is edge-scoped on purpose: nothing else is re-hashed,
-so unrelated drift is never blessed along the way. Second, read the failing verdict
+`.rqml/baseline.json`, and never delete it to make CI green — since 0.13.0 that
+turns every link red instead, and before it disarmed changed-code detection for
+every edge in the spec without a word. `rqml link --refresh` is edge-scoped on
+purpose: nothing but the edges you name is re-hashed, so unrelated drift is never
+blessed along the way. Second, read the failing verdict
 line, which always names the effective level and the spec it judged —
 `✗ check fail (strict) — <path to the spec>`. If it says `(standard)` when you
 asked for strict, you have a typo in the flag name, not a coverage problem.
@@ -934,8 +968,9 @@ a Jenkins `catchError`, or a bare `|| true`.
 | Add coverage enforcement | Declare `strict` in `AGENTS.md`, or pass `--strictness strict` |
 | Make CI actually block a merge | a ruleset requiring the **job** name, Enforcement `Active`, empty bypass list |
 | Prove the gate blocks | open a pull request that drifts a linked file on purpose |
-| Stop drift passing silently | commit `.rqml/baseline.json`; assert it exists before the gate |
+| Stop drift passing silently | commit `.rqml/baseline.json`; on a version before 0.13.0, assert it exists before the gate |
 | Bless an intentional code change | `rqml link --refresh <edge-id>` |
+| Record links that have no baseline | `rqml link --refresh <edge-id> <edge-id> ...` |
 | Repoint a moved implementation | `rqml link <REQ-ID> <new-path> --update` |
 | Look up an edge id | `rqml matrix` |
 | See coverage debt without blocking | `rqml status`, `rqml matrix`, or `rqml check --json` |

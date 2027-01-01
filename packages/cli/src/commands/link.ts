@@ -16,7 +16,7 @@ import {
 const USAGE = `usage: rqml link <from> <to> [--type <traceType>] [--id <edge-id>] [--kind <k>] [--title <t>]
                  [--notes <why>] [--confidence <0-1>] [--tags <a,b>] [--by <who>] [--status <s>] [--spec <path>]
        rqml link <artifact-id> <uri> --update [--type implements|verifiedBy] [--id <edge-id>] [--kind <k>] [--title <t>] [--spec <path>]
-       rqml link --refresh <edge-id> [--spec <path>]
+       rqml link --refresh <edge-id> [<edge-id> ...] [--spec <path>]
        trace types: ${TRACE_TYPES.join(" ")}`;
 
 /** A positional that can only be an external locator, never a declared id. */
@@ -32,18 +32,21 @@ function looksExternal(value: string): boolean {
  * recorded exactly from → to. New edges are stamped status="draft" and
  * createdBy="rqml" unless overridden (--status, --by). With `--update` the
  * existing edge's external locator is replaced in place, and with
- * `--refresh <edge-id>` only the baseline entry is re-recorded
- * (REQ-LOOP-RELINK). The spec file is only written when the edited document
- * still validates. Each of the three is one operation of `@rqml/core/link`
- * (REQ-CORE-LINK-BASELINE): this command holds no order of steps of its own,
- * it turns arguments into a request and a result into output and an exit code.
+ * `--refresh <edge-id> ...` only the baseline entries of the edges named are
+ * re-recorded (REQ-LOOP-RELINK, REQ-CLI-REFRESH-SEVERAL). The spec file is
+ * only written when the edited document still validates. Each of the three is
+ * one operation of `@rqml/core/link` (REQ-CORE-LINK-BASELINE): this command
+ * holds no order of steps of its own, it turns arguments into a request and a
+ * result into output and an exit code. Where a link that carries a baseline is
+ * written and none is recorded, a second line says so, with the reason of the
+ * library and whether the check fails on the link (REQ-LOOP-LINK-UNRECORDED).
  */
 export async function runLink(rest: string[]): Promise<number> {
   const args = parseArgs(rest);
   if (args.flags.has("refresh")) {
-    const edgeId = flagString(args, "refresh");
-    if (edgeId === undefined) throw new UsageError(USAGE);
-    return runRefresh(args, edgeId);
+    const { edgeIds, json } = refreshRequest(rest);
+    if (edgeIds.length === 0) throw new UsageError(USAGE);
+    return runRefresh({ ...args, json }, edgeIds);
   }
 
   const [first, second] = args.positionals;
@@ -129,15 +132,90 @@ export async function runLink(rest: string[]): Promise<number> {
       status: statusValue,
       createdBy: request.createdBy ?? "rqml",
       baselineRecorded,
+      ...unrecordedFields(result.baseline),
     };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     const baseline = baselineRecorded ? ", baseline recorded" : "";
     process.stdout.write(
-      `✓ ${result.from} —${type}→ ${result.to} (${result.edgeId}, ${statusValue}${baseline})\n`,
+      `✓ ${result.from} —${type}→ ${result.to} (${result.edgeId}, ${statusValue}${baseline})\n${unrecordedLine(result.baseline)}`,
     );
   }
   return EXIT.OK;
+}
+
+/**
+ * What the report says beside `baselineRecorded: false` for a link that
+ * carries a baseline and got none: the reason of the library, and whether the
+ * check fails on the link as it stands (ADR-0031, point 6). Nothing for a link
+ * whose baseline was recorded, and nothing for a link that carries none.
+ */
+function unrecordedFields(
+  baseline: BaselineOutcome,
+): { baselineReason: string; checkFails: boolean } | Record<string, never> {
+  if (baseline.recorded || baseline.cause !== "unhashable") return {};
+  return { baselineReason: baseline.reason, checkFails: baseline.checkFails };
+}
+
+/** The same as a line of its own after the line that says the link is written. */
+function unrecordedLine(baseline: BaselineOutcome): string {
+  if (baseline.recorded || baseline.cause !== "unhashable") return "";
+  const check = baseline.checkFails
+    ? "rqml check fails on this link as it stands"
+    : "rqml check passes this link without comparing it";
+  return `! no baseline recorded for ${baseline.edgeId}: ${baseline.reason}. ${check}.\n`;
+}
+
+/** The options of a refresh that take a value: the word after them, or `=`. */
+const REFRESH_VALUE_OPTIONS = new Set(["spec", "base-dir"]);
+
+/**
+ * The edges a refresh names, read from the arguments as they were typed: the
+ * value of `--refresh`, and every other word that is neither an option nor the
+ * value of `--spec` or `--base-dir` (ADR-0031, point 9; ADR-0032).
+ *
+ * No argument is passed over without a word (REQ-CLI-REFRESH-SEVERAL). The
+ * reader of arguments that every command shares gives the word after any
+ * option to that option, keeps one value for an option that stands twice, and
+ * keeps an option it does not know without a word. Each of the three leaves
+ * an edge as it is and says nothing. So the refresh reads its arguments
+ * itself: `--refresh` may stand more than once, `--json` takes no value, an
+ * option the refresh does not read is refused, and so is `--spec` or
+ * `--base-dir` given twice.
+ */
+function refreshRequest(rest: string[]): { edgeIds: string[]; json: boolean } {
+  const edgeIds: string[] = [];
+  const seen = new Set<string>();
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i] as string;
+    if (!word.startsWith("--")) {
+      edgeIds.push(word);
+      continue;
+    }
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+    const value = eq === -1 ? undefined : word.slice(eq + 1);
+    if (name === "refresh") {
+      if (value !== undefined) edgeIds.push(value);
+    } else if (name === "json") {
+      if (value !== undefined && value !== "true" && value !== "false") {
+        throw new UsageError(`--json takes no value, and was given "${value}"\n${USAGE}`);
+      }
+      json = value !== "false";
+    } else if (REFRESH_VALUE_OPTIONS.has(name)) {
+      if (seen.has(name)) {
+        throw new UsageError(`--${name} is given twice\n${USAGE}`);
+      }
+      seen.add(name);
+      // The word after it is its value, as the shared reader takes it.
+      const next = rest[i + 1];
+      if (value === undefined && next !== undefined && !next.startsWith("-")) i++;
+    } else {
+      throw new UsageError(`--refresh does not take the option --${name}\n${USAGE}`);
+    }
+  }
+  return { edgeIds, json };
 }
 
 type Target = { specPath: string; baseDir: string };
@@ -231,48 +309,66 @@ async function runUpdate(
       uri: base.uri,
       previousUri: result.previousUri,
       baselineRecorded,
+      ...unrecordedFields(result.baseline),
     };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
     const arrow = base.type === "implements" ? "←" : "→";
     const baseline = baselineRecorded ? ", baseline recorded" : "";
     process.stdout.write(
-      `✓ ${base.artifactId} ${arrow} ${base.uri} (${result.edgeId}, ${base.type}, updated${baseline})\n`,
+      `✓ ${base.artifactId} ${arrow} ${base.uri} (${result.edgeId}, ${base.type}, updated${baseline})\n${unrecordedLine(result.baseline)}`,
     );
   }
   return EXIT.OK;
 }
 
 /**
- * `rqml link --refresh <edge-id>` — re-record the drift baseline for one
- * intentionally changed artifact (REQ-LOOP-RELINK). Edge-scoped on purpose:
- * the spec document is never touched, and no other entry is re-hashed.
+ * `rqml link --refresh <edge-id> ...` — re-record the drift baseline of each
+ * edge named, for an artifact that was changed on purpose or has none yet
+ * (REQ-LOOP-RELINK, REQ-CLI-REFRESH-SEVERAL). Edge-scoped on purpose: the spec
+ * document is never touched, and no entry of an edge that is not named is
+ * re-hashed. The edges go to the library in one call, which records all of
+ * them or none; an edge named twice counts once.
  */
-async function runRefresh(args: Args, edgeId: string): Promise<number> {
+async function runRefresh(args: Args, edgeIds: string[]): Promise<number> {
   const { refreshBaselines } = await import("@rqml/core/link");
   const target = targetOf(args);
-  const result = refreshBaselines(target, edgeId);
+  const result = refreshBaselines(target, edgeIds);
   if (!result.ok) {
     process.stderr.write(`✗ refresh failed: ${result.error}\n`);
     return EXIT.VALIDATION;
   }
-  const [baseline] = result.baselines;
-  if (baseline === undefined || !baseline.recorded) {
+  const recorded = result.baselines.flatMap((baseline) =>
+    baseline.recorded ? [baseline] : [],
+  );
+  const [only] = recorded;
+  if (only === undefined || recorded.length !== result.baselines.length) {
     process.stderr.write("✗ refresh failed: no baseline was recorded\n");
     return EXIT.VALIDATION;
   }
-  const { uri, hash, scope } = baseline;
 
   if (args.json) {
     // A fragment that resolves exactly is also recorded, so a later change
     // elsewhere in the file is reported as context rather than drift
     // (REQ-CORE-DRIFT-SCOPE). Say so: it is the difference between a red gate
     // and an advisory next time round.
-    const report = { spec: result.specPath, mode: "refresh", edgeId, uri, hash, scope };
+    const entry = ({ edgeId, uri, hash, scope }: (typeof recorded)[number]) => ({
+      edgeId,
+      uri,
+      hash,
+      scope,
+    });
+    // One edge is reported as it always was; several as the list of them.
+    const report =
+      recorded.length === 1
+        ? { spec: result.specPath, mode: "refresh", ...entry(only) }
+        : { spec: result.specPath, mode: "refresh", baselines: recorded.map(entry) };
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
   } else {
-    const scoped = scope === "fragment" ? `, scoped to #${fragmentOf(uri)}` : "";
-    process.stdout.write(`✓ baseline refreshed for ${edgeId} (${uri}${scoped})\n`);
+    for (const { edgeId, uri, scope } of recorded) {
+      const scoped = scope === "fragment" ? `, scoped to #${fragmentOf(uri)}` : "";
+      process.stdout.write(`✓ baseline refreshed for ${edgeId} (${uri}${scoped})\n`);
+    }
   }
   return EXIT.OK;
 }

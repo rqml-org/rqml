@@ -14,6 +14,11 @@ import { callTool } from "../src/tools.js";
  * sample project and fixture document at every level. The snapshots were
  * recorded from the tool as it was before the verdict moved into `@rqml/core`
  * (REQ-CORE-CHECK-VERDICT), and prove that the move changed nothing.
+ *
+ * One change was made on purpose since: the project "complete, no baseline
+ * recorded" passed, and fails since a link to code without a recorded baseline
+ * fails the check (REQ-CORE-CHECK-UNRECORDED, ADR-0031). Its four snapshots
+ * were recorded again then, and no other.
  */
 describe("rqml_check with an explicit level", () => {
   let dir: string;
