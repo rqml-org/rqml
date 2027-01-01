@@ -2356,9 +2356,10 @@ exports[`rqml check with an explicit level > is unchanged: complete > strict 1`]
 
 exports[`rqml check with an explicit level > is unchanged: complete, no baseline recorded > certified 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "human": [
-    "✓ check pass (certified) — <dir>/requirements.rqml",
+    "  error (drift) [unrecorded-implementation]: implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+    "✗ check fail (certified) — <dir>/requirements.rqml",
     "",
   ],
   "json": {
@@ -2371,22 +2372,37 @@ exports[`rqml check with an explicit level > is unchanged: complete, no baseline
       "unimplementedRequirements": [],
       "unverifiedRequirements": [],
     },
-    "diagnostics": [],
-    "drift": [],
+    "diagnostics": [
+      {
+        "message": "implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+        "rule": "unrecorded-implementation",
+        "severity": "error",
+        "source": "drift",
+      },
+    ],
+    "drift": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+        "status": "unrecorded",
+        "uri": "src/a.ts",
+      },
+    ],
     "path": "<dir>/requirements.rqml",
     "schemaVersion": "2.2.0",
     "strictness": "certified",
     "valid": true,
-    "verdict": "pass",
+    "verdict": "fail",
   },
 }
 `;
 
 exports[`rqml check with an explicit level > is unchanged: complete, no baseline recorded > relaxed 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "human": [
-    "✓ check pass (relaxed) — <dir>/requirements.rqml",
+    "  error (drift) [unrecorded-implementation]: implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+    "✗ check fail (relaxed) — <dir>/requirements.rqml",
     "",
   ],
   "json": {
@@ -2399,22 +2415,37 @@ exports[`rqml check with an explicit level > is unchanged: complete, no baseline
       "unimplementedRequirements": [],
       "unverifiedRequirements": [],
     },
-    "diagnostics": [],
-    "drift": [],
+    "diagnostics": [
+      {
+        "message": "implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+        "rule": "unrecorded-implementation",
+        "severity": "error",
+        "source": "drift",
+      },
+    ],
+    "drift": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+        "status": "unrecorded",
+        "uri": "src/a.ts",
+      },
+    ],
     "path": "<dir>/requirements.rqml",
     "schemaVersion": "2.2.0",
     "strictness": "relaxed",
     "valid": true,
-    "verdict": "pass",
+    "verdict": "fail",
   },
 }
 `;
 
 exports[`rqml check with an explicit level > is unchanged: complete, no baseline recorded > standard 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "human": [
-    "✓ check pass (standard) — <dir>/requirements.rqml",
+    "  error (drift) [unrecorded-implementation]: implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+    "✗ check fail (standard) — <dir>/requirements.rqml",
     "",
   ],
   "json": {
@@ -2427,22 +2458,37 @@ exports[`rqml check with an explicit level > is unchanged: complete, no baseline
       "unimplementedRequirements": [],
       "unverifiedRequirements": [],
     },
-    "diagnostics": [],
-    "drift": [],
+    "diagnostics": [
+      {
+        "message": "implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+        "rule": "unrecorded-implementation",
+        "severity": "error",
+        "source": "drift",
+      },
+    ],
+    "drift": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+        "status": "unrecorded",
+        "uri": "src/a.ts",
+      },
+    ],
     "path": "<dir>/requirements.rqml",
     "schemaVersion": "2.2.0",
     "strictness": "standard",
     "valid": true,
-    "verdict": "pass",
+    "verdict": "fail",
   },
 }
 `;
 
 exports[`rqml check with an explicit level > is unchanged: complete, no baseline recorded > strict 1`] = `
 {
-  "code": 0,
+  "code": 2,
   "human": [
-    "✓ check pass (strict) — <dir>/requirements.rqml",
+    "  error (drift) [unrecorded-implementation]: implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+    "✗ check fail (strict) — <dir>/requirements.rqml",
     "",
   ],
   "json": {
@@ -2455,13 +2501,27 @@ exports[`rqml check with an explicit level > is unchanged: complete, no baseline
       "unimplementedRequirements": [],
       "unverifiedRequirements": [],
     },
-    "diagnostics": [],
-    "drift": [],
+    "diagnostics": [
+      {
+        "message": "implements edge "E-IMPL" points at "src/a.ts", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh E-IMPL\` to record the baseline.",
+        "rule": "unrecorded-implementation",
+        "severity": "error",
+        "source": "drift",
+      },
+    ],
+    "drift": [
+      {
+        "edgeId": "E-IMPL",
+        "requirementId": "REQ-A",
+        "status": "unrecorded",
+        "uri": "src/a.ts",
+      },
+    ],
     "path": "<dir>/requirements.rqml",
     "schemaVersion": "2.2.0",
     "strictness": "strict",
     "valid": true,
-    "verdict": "pass",
+    "verdict": "fail",
   },
 }
 `;

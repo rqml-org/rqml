@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -19,6 +19,7 @@ import {
 } from "../src/check/fragment.js";
 import type { RqmlDocument } from "../src/model/types.js";
 import { parse } from "../src/parse/parse.js";
+import { CAN_DENY_READ } from "./fixtures/check-projects.js";
 
 /**
  * REQ-CORE-DRIFT-SCOPE / ADR-0018. The layer's whole value is that it can only
@@ -377,15 +378,41 @@ describe("drift with fragment scope (REQ-CORE-DRIFT-SCOPE)", () => {
     }
   });
 
-  it("fails closed when a recorded artifact exists but cannot be hashed", () => {
+  it.skipIf(!CAN_DENY_READ)(
+    "fails closed when a recorded artifact exists but cannot be hashed",
+    () => {
+      const baseDir = project();
+      const baseline = computeBaseline(doc(), { baseDir });
+      // A file that may not be read still "exists"; it can no longer be hashed.
+      chmodSync(join(baseDir, "pkg", "package.json"), 0o000);
+      try {
+        const { byId } = statuses(baseDir, baseline);
+        expect(byId["E-BIN"]).toBe("changed");
+        expect(byId["E-WHOLE"]).toBe("changed");
+      } finally {
+        chmodSync(join(baseDir, "pkg", "package.json"), 0o644);
+      }
+    },
+  );
+
+  it("fails closed when a recorded file is replaced by a directory, and says that it is one", () => {
     const baseDir = project();
     const baseline = computeBaseline(doc(), { baseDir });
-    // A file replaced by a directory still "exists"; it can no longer be read.
     rmSync(join(baseDir, "pkg", "package.json"));
     mkdirSync(join(baseDir, "pkg", "package.json"));
-    const { byId } = statuses(baseDir, baseline);
-    expect(byId["E-BIN"]).toBe("changed");
-    expect(byId["E-WHOLE"]).toBe("changed");
+    // The entries are records of the file that stood there. A directory has
+    // no content they could be compared with, so the links are without a
+    // recorded baseline, which is drift like a changed file (ADR-0032).
+    const report = detectDrift(doc(), { baseDir, baseline });
+    expect(report.drifted.map((d) => `${d.edgeId}: ${d.status}`).sort()).toEqual([
+      "E-BIN: unrecorded",
+      "E-WHOLE: unrecorded",
+    ]);
+    expect(report.contextChanged).toEqual([]);
+    for (const finding of report.diagnostics) {
+      expect(finding.rule).toBe("unrecorded-implementation");
+      expect(finding.message).toContain("which is a directory");
+    }
   });
 
   it("still reports a missing artifact as missing", () => {

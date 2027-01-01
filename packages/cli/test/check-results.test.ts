@@ -16,6 +16,11 @@ import { runCheck } from "../src/commands/check.js";
  * The snapshots were recorded from the check as it was before the verdict moved
  * into `@rqml/core` (REQ-CORE-CHECK-VERDICT), and prove that the move changed
  * nothing. A difference here is a change to a published contract.
+ *
+ * One such change was made on purpose: the project "complete, no baseline
+ * recorded" passed, and fails since a link to code without a recorded baseline
+ * fails the check (REQ-CORE-CHECK-UNRECORDED, ADR-0031). Its four snapshots
+ * were recorded again then, and no other.
  */
 describe("rqml check with an explicit level", () => {
   let dir: string;

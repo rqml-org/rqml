@@ -147,8 +147,11 @@ describe("the check and the baseline store (REQ-CORE-CHECK-STORE-READ)", () => {
   it("reads a store that is not there as a store without entries (CRIT-CHECK-STORE-ABSENT)", () => {
     sample("no store, a linked file deleted").write(dir);
     const result = at("standard");
-    expect(drifted(result)).toEqual(["E-IMPL-B: missing"]);
+    // The file that is gone is missing; the other has nothing recorded to be
+    // compared with, which is what the check says of it.
+    expect(drifted(result)).toEqual(["E-IMPL: unrecorded", "E-IMPL-B: missing"]);
     expect(result.diagnostics.some((d) => /baseline store/.test(d.message))).toBe(false);
+    expect(storeFindings(result)).toEqual([]);
   });
 
   it("reports the link of an entry it cannot read as changed, and no other (CRIT-CHECK-STORE-ENTRY)", () => {
@@ -178,16 +181,31 @@ describe("the check and the baseline store (REQ-CORE-CHECK-STORE-READ)", () => {
       sample("edge named constructor, no entry for it").write(dir);
       const xml = specText(dir).replace('id="constructor"', `id="${edgeId}"`);
       writeFileSync(join(dir, "requirements.rqml"), xml);
-      for (const store of ["{}\n", undefined]) {
-        if (store === undefined) rmSync(storePath(dir));
-        else writeFileSync(storePath(dir), store);
-        const result = at("certified");
-        expect(result.verdict).toBe("pass");
-        expect(result.drift).toEqual([]);
-        expect(result.diagnostics.filter((d) => d.source === "drift")).toEqual([]);
+      // The store holds the entry of the other edge, and none under this name:
+      // the edge is a link without a recorded baseline like any other.
+      const others = JSON.parse(readFileSync(storePath(dir), "utf8")) as Record<
+        string,
+        unknown
+      >;
+      expect(Object.keys(others)).toEqual(["E-IMPL-B"]);
+      for (const strictness of LEVELS) {
+        const result = at(strictness);
+        expect(result.verdict).toBe("fail");
+        expect(drifted(result)).toEqual([`${edgeId}: unrecorded`]);
+        expect(
+          result.diagnostics.filter((d) => d.source === "drift").map((d) => d.rule),
+        ).toEqual(["unrecorded-implementation"]);
       }
+      // With no store at all, both are.
+      rmSync(storePath(dir));
+      expect(drifted(at("certified")).sort()).toEqual(
+        ["E-IMPL-B: unrecorded", `${edgeId}: unrecorded`].sort(),
+      );
       // With an entry under its name the edge is compared like any other.
-      writeFileSync(storePath(dir), `${JSON.stringify({ [edgeId]: "0".repeat(64) })}\n`);
+      writeFileSync(
+        storePath(dir),
+        `${JSON.stringify({ ...others, [edgeId]: "0".repeat(64) })}\n`,
+      );
       expect(drifted(at("standard"))).toEqual([`${edgeId}: changed`]);
     },
   );
@@ -228,7 +246,11 @@ describe("the check and the baseline store (REQ-CORE-CHECK-STORE-READ)", () => {
         "a symbolic link that leads nowhere in the place of the store, a linked file changed",
       ).write(dir);
       expect(readBaselineStore(dir)).toEqual({ ok: true, present: false, entries: {} });
-      expect(at("certified")).toMatchObject({ verdict: "pass", drift: [] });
+      // No store is there, so neither link has an entry to be compared with.
+      const none = at("certified");
+      expect(none.verdict).toBe("fail");
+      expect(drifted(none)).toEqual(["E-IMPL: unrecorded", "E-IMPL-B: unrecorded"]);
+      expect(storeFindings(none)).toEqual([]);
       writeFileSync(join(dir, "src", "c.ts"), "export const c = 1;\n");
       const link = recordLink(
         { specPath: join(dir, "requirements.rqml") },
@@ -241,7 +263,11 @@ describe("the check and the baseline store (REQ-CORE-CHECK-STORE-READ)", () => {
       ]);
       expect(existsSync(join(dir, ".rqml", "kept-elsewhere.json"))).toBe(true);
       writeFileSync(join(dir, "src", "c.ts"), "export const c = 2;\n");
-      expect(drifted(at("standard"))).toEqual(["E-C: changed"]);
+      expect(drifted(at("standard"))).toEqual([
+        "E-C: changed",
+        "E-IMPL: unrecorded",
+        "E-IMPL-B: unrecorded",
+      ]);
     },
   );
 
@@ -259,18 +285,21 @@ describe("the check and the baseline store (REQ-CORE-CHECK-STORE-READ)", () => {
     writeFileSync(join(dir, "src", "c.ts"), "export const c = 1;\n");
     for (const store of [undefined, "{}\n"]) {
       if (store !== undefined) writeFileSync(storePath(dir), store);
+      const edgeId = store === undefined ? "E-C1" : "E-C2";
       const link = recordLink(
         { specPath: join(dir, "requirements.rqml") },
-        {
-          from: "src/c.ts",
-          to: "REQ-A",
-          type: "implements",
-          edgeId: store === undefined ? "E-C1" : "E-C2",
-        },
+        { from: "src/c.ts", to: "REQ-A", type: "implements", edgeId },
       );
       expect(link).toMatchObject({ ok: true, baseline: { recorded: true } });
       const result = at("standard");
-      expect(result.verdict).toBe("pass");
+      // The link just recorded is not among the findings. Those that were
+      // there before have no entry, in a store that is new or was emptied.
+      const found = drifted(result);
+      expect(found).not.toContain(`${edgeId}: unrecorded`);
+      expect(found).toEqual(
+        expect.arrayContaining(["E-IMPL: unrecorded", "E-IMPL-B: unrecorded"]),
+      );
+      expect(found.every((one) => one.endsWith(": unrecorded"))).toBe(true);
       expect(storeFindings(result)).toEqual([]);
     }
   });
@@ -362,12 +391,29 @@ describe("a baseline given to detectDrift (ADR-0029, points 5 and 6)", () => {
 
   it("takes an entry of any kind, and one that is no known text as a hash that does not match", () => {
     expect(statuses(undefined)).toEqual([]);
-    expect(statuses({})).toEqual([]);
     for (const value of [1, 0, false, {}, [], null, "", "x", "f1:a:b"]) {
       expect(statuses({ "E-IMPL": value }), JSON.stringify(value)).toEqual([
         "E-IMPL: changed",
+        "E-IMPL-B: unrecorded",
       ]);
     }
+  });
+
+  it("reports a link without an entry only where a baseline is given, also an empty one (ADR-0031, point 4)", () => {
+    const both = ["E-IMPL: unrecorded", "E-IMPL-B: unrecorded"];
+    // Without a baseline the caller asks whether the files exist, and they do.
+    expect(statuses(undefined)).toEqual([]);
+    expect(detectDrift(parsedSpec(), { baseDir: dir }).diagnostics).toEqual([]);
+    // A baseline without entries is one: nothing is recorded for either link.
+    expect(statuses({})).toEqual(both);
+    expect(statuses(Object.create(null) as Record<string, unknown>)).toEqual(both);
+    const right = computeBaseline(parsedSpec(), { baseDir: dir });
+    expect(statuses({ "E-IMPL-B": right["E-IMPL-B"] })).toEqual(["E-IMPL: unrecorded"]);
+    expect(statuses(right)).toEqual([]);
+    // A file that is not there is missing, with a baseline or without one.
+    rmSync(join(dir, "src", "b.ts"));
+    expect(statuses({})).toEqual(["E-IMPL: unrecorded", "E-IMPL-B: missing"]);
+    expect(statuses(undefined)).toEqual(["E-IMPL-B: missing"]);
   });
 
   it("reads no value as a text that is none: a list that holds the right hash is no entry in a known form", () => {
@@ -402,8 +448,10 @@ describe("a baseline given to detectDrift (ADR-0029, points 5 and 6)", () => {
       string,
       unknown
     >;
-    expect(statuses(inherited)).toEqual([]);
-    expect(statuses({ "E-IMPL": undefined })).toEqual([]);
+    // Neither is an entry, so neither link is compared: both have none.
+    const both = ["E-IMPL: unrecorded", "E-IMPL-B: unrecorded"];
+    expect(statuses(inherited)).toEqual(both);
+    expect(statuses({ "E-IMPL": undefined })).toEqual(both);
   });
 
   it("can be read with the store reader of the main entry, which tells a store that cannot be read from one that is not there", async () => {
@@ -418,7 +466,12 @@ describe("a baseline given to detectDrift (ADR-0029, points 5 and 6)", () => {
     writeFileSync(storePath(dir), '{"E-IMPL": 1}\n');
     const store = main.readBaselineStore(dir);
     expect(store).toEqual({ ok: true, present: true, entries: { "E-IMPL": 1 } });
-    if (store.ok) expect(statuses(store.entries)).toEqual(["E-IMPL: changed"]);
+    if (store.ok) {
+      expect(statuses(store.entries)).toEqual([
+        "E-IMPL: changed",
+        "E-IMPL-B: unrecorded",
+      ]);
+    }
     writeFileSync(storePath(dir), "<<<<<<< ours\n{}\n");
     expect(main.readBaselineStore(dir)).toMatchObject({ ok: false });
   });

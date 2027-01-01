@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagnostic } from "../model/diagnostic.js";
@@ -16,17 +16,26 @@ export interface ImplementsLink {
 }
 
 /**
- * State of a linked artifact. The default filesystem resolver distinguishes
- * `present` from `missing`; a richer resolver with an approval baseline can also
- * return `changed` (the artifact exists but differs since the requirement was
- * last approved, per REQ-CORE-DRIFT).
+ * State of a linked artifact. Without a baseline the default filesystem
+ * resolver tells `present` from `missing` and nothing else. With a baseline it
+ * also returns `changed` (the artifact exists but differs since the
+ * requirement was last approved, per REQ-CORE-DRIFT) and `unrecorded` (the
+ * artifact exists and the baseline holds no entry for the edge, so there is
+ * nothing to compare it with, per REQ-CORE-CHECK-UNRECORDED). A directory is
+ * `unrecorded` whatever the baseline holds: it has no content that an entry
+ * could be the record of.
  *
  * `context-changed` is the one non-`present` status that is not drift: the file
  * changed, but the locator names a fragment whose content is provably identical,
  * so the declared evidence did not move (REQ-CORE-DRIFT-SCOPE). It can only ever
  * soften an alarm the whole-file hash already raised.
  */
-export type ArtifactStatus = "present" | "missing" | "changed" | "context-changed";
+export type ArtifactStatus =
+  | "present"
+  | "missing"
+  | "changed"
+  | "unrecorded"
+  | "context-changed";
 
 export interface DriftFinding extends ImplementsLink {
   status: Exclude<ArtifactStatus, "present">;
@@ -35,7 +44,10 @@ export interface DriftFinding extends ImplementsLink {
 export interface DriftReport {
   /** Every `implements` link with an external endpoint, sorted by edge id. */
   links: ImplementsLink[];
-  /** Links whose artifact is missing or changed, sorted by edge id. Drift. */
+  /**
+   * Links whose artifact is missing, has changed, or has no recorded baseline,
+   * sorted by edge id. Drift: each fails the check at every level.
+   */
   drifted: DriftFinding[];
   /**
    * Links whose file changed around an unchanged fragment, sorted by edge id.
@@ -52,8 +64,12 @@ export interface DriftOptions {
   baseDir?: string;
   /**
    * Recorded content hashes per implements edge (REQ-CORE-DRIFT-BASELINE).
-   * When present, the default resolver reports `changed` for a link whose
-   * artifact exists but no longer matches its recorded hash.
+   * When given, the default resolver reports `changed` for a link whose
+   * artifact exists but no longer matches its recorded hash, and `unrecorded`
+   * for a link whose artifact exists and has no entry
+   * (REQ-CORE-CHECK-UNRECORDED). A baseline without entries is one as well:
+   * every link to an artifact that exists is then `unrecorded`. Without a
+   * baseline the resolver judges existence only (ADR-0031, point 4).
    *
    * The entries are taken as a baseline store holds them, so a value may be
    * of any kind. An entry belongs to an edge only where it is held under the
@@ -66,7 +82,7 @@ export interface DriftOptions {
    * Pluggable artifact resolver. Injected in tests and non-filesystem hosts so
    * drift detection stays deterministic and side-effect-free by default
    * (REQ-CORE-DRIFT, REQ-CORE-NO-LLM). Defaults to a filesystem existence check
-   * plus a baseline hash comparison when a baseline is provided.
+   * plus a comparison with the baseline when one is given.
    */
   resolve?: (link: ImplementsLink) => ArtifactStatus;
 }
@@ -298,6 +314,38 @@ export function implementsLinks(doc: RqmlDocument): ImplementsLink[] {
 }
 
 /**
+ * What the address of a link names on this machine: no file at all (an address
+ * with a scheme other than `file:`), a file that is not there, a directory, or
+ * a file.
+ */
+export type LinkedArtifact =
+  | { kind: "not-a-file" }
+  | { kind: "missing" | "directory" | "file"; path: string };
+
+/**
+ * Read the address of a link as the check reads it. The check and the link
+ * operations both go through this one function, so they tell the four cases
+ * apart in the same way (ADR-0031, point 5).
+ *
+ * @throws where the address cannot be read as the address of a file on this
+ *   machine, as a `file:` URL with a host cannot.
+ */
+export function linkedArtifact(uri: string, baseDir: string): LinkedArtifact {
+  const path = filePathFromUri(uri, baseDir);
+  if (path === undefined) return { kind: "not-a-file" };
+  if (!existsSync(path)) return { kind: "missing", path };
+  return { kind: isDirectory(path) ? "directory" : "file", path };
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Resolve an artifact URI to a local filesystem path, or `undefined` if the URI
  * is not filesystem-checkable (e.g. `urn:`, `https:`). The fragment of a
  * `path#symbol` locator is dropped — existence is checked at file granularity.
@@ -316,55 +364,114 @@ function filePathFromUri(uri: string, baseDir: string): string | undefined {
   return undefined;
 }
 
-function filesystemResolver(
+/** The state of a link, and whether its address names a directory. */
+interface Judged {
+  status: ArtifactStatus;
+  directory: boolean;
+}
+
+/**
+ * Judge one link on the filesystem, in the one order there is (ADR-0031,
+ * point 2, made exact in ADR-0032): an address that names no file on the
+ * machine, a file that is not there, a directory, no entry in the baseline,
+ * and then the comparison with the entry.
+ */
+function judge(
+  link: ImplementsLink,
   baseDir: string,
-  baseline?: Readonly<Record<string, unknown>>,
-) {
-  return (link: ImplementsLink): ArtifactStatus => {
-    const filePath = filePathFromUri(link.uri, baseDir);
-    // Non-filesystem URIs can't be checked offline; treat as present, not drift.
-    if (filePath === undefined) return "present";
-    if (!existsSync(filePath)) return "missing";
+  baseline: Readonly<Record<string, unknown>> | undefined,
+): Judged {
+  const artifact = linkedArtifact(link.uri, baseDir);
+  // Non-filesystem URIs can't be checked offline; treat as present, not drift.
+  if (artifact.kind === "not-a-file") return { status: "present", directory: false };
+  if (artifact.kind === "missing") return { status: "missing", directory: false };
+  const directory = artifact.kind === "directory";
+  const filePath = artifact.path;
 
-    // No recorded hash means the link was never approved against a baseline;
-    // existence is all this run can honestly assert. An entry is one that the
-    // store holds under the identifier of this edge itself: a name that every
-    // object answers to, such as "constructor", is no entry.
-    const recorded = entryOf(baseline, link.edgeId);
-    if (recorded === undefined) return "present";
+  // Without a baseline the caller asks whether the artifacts exist, and this
+  // one does. Untyped callers have passed null for "no baseline".
+  if (typeof baseline !== "object" || baseline === null) {
+    return { status: "present", directory };
+  }
 
-    // Past this point a hash was recorded, so every uncertainty is drift: a
-    // value written by a newer version, a value that is no text at all, or a
-    // file that exists but cannot be read, is precisely when a silent pass
-    // would be most misleading.
-    const entry =
-      typeof recorded === "string" ? decodeBaselineEntry(recorded) : undefined;
-    if (entry === undefined) return "changed";
-    const current = hashFileAt(filePath);
-    if (current === undefined) return "changed";
-    if (current === entry.fileHash) return "present";
+  // A directory has no content that an entry could be the record of. Where
+  // the baseline holds one under this edge, it is the record of a file the
+  // edge named before, or of a file that stood where the directory stands
+  // now. So a directory is without a recorded baseline whatever the baseline
+  // holds, and its finding says that the link has to name a file
+  // (CRIT-UNRECORDED-DIRECTORY). Comparing it would report a changed file,
+  // and the command that settles a changed file is refused for a directory.
+  if (directory) return { status: "unrecorded", directory };
 
-    // The file changed. Only a fragment recorded at approval time can narrow
-    // that, and only when it still resolves to identical content today.
-    if (entry.spanHash === undefined) return "changed";
-    const span = fragmentHashForUri(link.uri, filePath);
-    if (span === undefined) return "changed";
-    return span === entry.spanHash ? "context-changed" : "changed";
-  };
+  // With a baseline, an artifact without an entry has nothing to be compared
+  // with. That is not a pass: whatever the file holds, and whatever is written
+  // into it later, would go unseen (REQ-CORE-CHECK-UNRECORDED). An entry is
+  // one that the baseline holds under the identifier of this edge itself: a
+  // name that every object answers to, such as "constructor", is no entry.
+  const recorded = entryOf(baseline, link.edgeId);
+  if (recorded === undefined) return { status: "unrecorded", directory: false };
+
+  return { status: compare(link, filePath, recorded), directory: false };
+}
+
+/** Compare an artifact that exists with the entry recorded for its edge. */
+function compare(
+  link: ImplementsLink,
+  filePath: string,
+  recorded: unknown,
+): "present" | "changed" | "context-changed" {
+  // A hash was recorded, so every uncertainty is drift: a value written by a
+  // newer version, a value that is no text at all, or a file that exists but
+  // cannot be read, is precisely when a silent pass would be most misleading.
+  const entry = typeof recorded === "string" ? decodeBaselineEntry(recorded) : undefined;
+  if (entry === undefined) return "changed";
+  const current = hashFileAt(filePath);
+  if (current === undefined) return "changed";
+  if (current === entry.fileHash) return "present";
+
+  // The file changed. Only a fragment recorded at approval time can narrow
+  // that, and only when it still resolves to identical content today.
+  if (entry.spanHash === undefined) return "changed";
+  const span = fragmentHashForUri(link.uri, filePath);
+  if (span === undefined) return "changed";
+  return span === entry.spanHash ? "context-changed" : "changed";
 }
 
 /** The entry a baseline holds for one edge, or nothing where it holds none. */
-function entryOf(
-  baseline: Readonly<Record<string, unknown>> | undefined,
-  edgeId: string,
-): unknown {
-  // Untyped callers have passed null for "no baseline".
-  if (typeof baseline !== "object" || baseline === null) return undefined;
+function entryOf(baseline: Readonly<Record<string, unknown>>, edgeId: string): unknown {
   if (!Object.hasOwn(baseline, edgeId)) return undefined;
   return baseline[edgeId];
 }
 
-function diagnosticFor(link: ImplementsLink, status: DriftFinding["status"]): Diagnostic {
+/**
+ * The state of one link as the check judges it against the entries of a
+ * baseline store. The link operations ask this to say whether the check fails
+ * on a link they have just written (ADR-0031, point 5), so that answer is the
+ * judgement of the check itself and not a second rule.
+ */
+export function linkStatus(
+  link: ImplementsLink,
+  baseDir: string,
+  baseline: Readonly<Record<string, unknown>>,
+): ArtifactStatus {
+  return judge(link, baseDir, baseline).status;
+}
+
+/**
+ * Whether a status is drift: its link is in {@link DriftReport.drifted}, and
+ * the check fails on it at every level.
+ */
+export function isDrift(
+  status: ArtifactStatus,
+): status is "missing" | "changed" | "unrecorded" {
+  return status !== "present" && status !== "context-changed";
+}
+
+function diagnosticFor(
+  link: ImplementsLink,
+  status: DriftFinding["status"],
+  directory: boolean,
+): Diagnostic {
   if (status === "missing") {
     return {
       source: "drift",
@@ -381,6 +488,19 @@ function diagnosticFor(link: ImplementsLink, status: DriftFinding["status"]): Di
       message: `implements edge "${link.edgeId}" points at "${link.uri}", which has changed since approval.`,
     };
   }
+  if (status === "unrecorded") {
+    // One status and one rule for a file and for a directory; the words tell
+    // them apart, since what settles the finding differs (ADR-0031, point 3).
+    const message = directory
+      ? `implements edge "${link.edgeId}" points at "${link.uri}", which is a directory. A directory has no content to record as a baseline, so a change in it cannot be seen. The link has to name a file.`
+      : `implements edge "${link.edgeId}" points at "${link.uri}", for which no baseline is recorded, so a change to it cannot be seen. Run \`rqml link --refresh ${link.edgeId}\` to record the baseline.`;
+    return {
+      source: "drift",
+      severity: "error",
+      rule: "unrecorded-implementation",
+      message,
+    };
+  }
   return {
     source: "drift",
     severity: "warning",
@@ -391,13 +511,20 @@ function diagnosticFor(link: ImplementsLink, status: DriftFinding["status"]): Di
 
 /**
  * Detect spec/implementation drift by resolving the external locators of
- * `implements` edges and reporting links whose artifact is missing or changed
- * (REQ-CORE-DRIFT). Deterministic for a given document, base directory, and
- * resolver.
+ * `implements` edges and reporting links whose artifact is missing, has
+ * changed, or has no entry in the baseline given (REQ-CORE-DRIFT,
+ * REQ-CORE-CHECK-UNRECORDED). Deterministic for a given document, base
+ * directory, and resolver.
  */
 export function detectDrift(doc: RqmlDocument, options: DriftOptions = {}): DriftReport {
   const baseDir = options.baseDir ?? process.cwd();
-  const resolve = options.resolve ?? filesystemResolver(baseDir, options.baseline);
+  const { resolve, baseline } = options;
+  // A resolver of the caller says what state a link is in and no more, so the
+  // words for a directory are those of the filesystem resolver alone.
+  const judged = (link: ImplementsLink): Judged =>
+    resolve === undefined
+      ? judge(link, baseDir, baseline)
+      : { status: resolve(link), directory: false };
 
   const links = implementsLinks(doc);
   const drifted: DriftFinding[] = [];
@@ -405,12 +532,12 @@ export function detectDrift(doc: RqmlDocument, options: DriftOptions = {}): Drif
   const diagnostics: Diagnostic[] = [];
 
   for (const link of links) {
-    const status = resolve(link);
+    const { status, directory } = judged(link);
     if (status === "present") continue;
     const finding: DriftFinding = { ...link, status };
-    if (status === "context-changed") contextChanged.push(finding);
-    else drifted.push(finding);
-    diagnostics.push(diagnosticFor(link, status));
+    if (isDrift(status)) drifted.push(finding);
+    else contextChanged.push(finding);
+    diagnostics.push(diagnosticFor(link, status, directory));
   }
 
   return { links, drifted, contextChanged, diagnostics };

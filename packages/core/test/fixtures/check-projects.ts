@@ -81,9 +81,11 @@ function project(dir: string, xml: string, options: { baseline?: boolean } = {})
 /** One case per finding the check can fail on, and per level it fails at. */
 export const CHECK_PROJECTS: readonly CheckProject[] = [
   { name: "complete", failsAt: [], write: (dir) => project(dir, spec()) },
+  // A link to a file that exists, with nothing recorded to compare it with,
+  // fails at every level (REQ-CORE-CHECK-UNRECORDED). It passed before.
   {
     name: "complete, no baseline recorded",
-    failsAt: [],
+    failsAt: EVERY_LEVEL,
     write: (dir) => project(dir, spec(), { baseline: false }),
   },
   {
@@ -179,9 +181,10 @@ export const CHECK_PROJECTS: readonly CheckProject[] = [
 
 /**
  * Sample projects for the check and the baseline store
- * (REQ-CORE-CHECK-STORE-READ), shared like the ones above. Each has two
- * implements links, E-IMPL to src/a.ts and E-IMPL-B to src/b.ts, with their
- * baseline entries recorded before the store is put into its state.
+ * (REQ-CORE-CHECK-STORE-READ, REQ-CORE-CHECK-UNRECORDED), shared like the ones
+ * above. Each has two implements links, E-IMPL to src/a.ts and E-IMPL-B to
+ * src/b.ts, with their baseline entries recorded before the store is put into
+ * its state, unless its name says otherwise.
  *
  * They are a list of their own, because the reason in the finding holds the
  * words of the runtime's JSON reader and has no place in a snapshot.
@@ -226,6 +229,13 @@ const withConflict = (dir: string): void => {
   writeFileSync(storePath(dir), `<<<<<<< ours\n${text}=======\n{}\n>>>>>>> theirs\n`);
 };
 
+const removeEntry = (dir: string, edgeId: string): void => {
+  const { [edgeId]: _gone, ...rest } = JSON.parse(
+    readFileSync(storePath(dir), "utf8"),
+  ) as Record<string, unknown>;
+  writeFileSync(storePath(dir), `${JSON.stringify(rest, null, 2)}\n`);
+};
+
 const setEntry = (dir: string, edgeId: string, value: unknown): void => {
   const entries = JSON.parse(readFileSync(storePath(dir), "utf8")) as Record<
     string,
@@ -265,6 +275,11 @@ const unreadEntry = (name: string, value: unknown): StoreProject => ({
 });
 
 const NAMED_CONSTRUCTOR = IMPLEMENTS.replace('id="E-IMPL"', 'id="constructor"');
+/** The first link, naming the directory of the sources and no file in it. */
+const TO_DIRECTORY = IMPLEMENTS.replace('from="src/a.ts"', 'from="./src"');
+/** The first link, naming an address that is no file on the machine. */
+const TO_WEB = IMPLEMENTS.replace('from="src/a.ts"', 'from="https://example.com/a.ts"');
+const BOTH_UNRECORDED = ["E-IMPL: unrecorded", "E-IMPL-B: unrecorded"] as const;
 
 export const STORE_PROJECTS: readonly StoreProject[] = [
   unreadable("store with merge conflict markers", withConflict),
@@ -294,12 +309,13 @@ export const STORE_PROJECTS: readonly StoreProject[] = [
     writeFileSync(join(dir, ".rqml"), "not a directory\n");
   }),
   // The operating system finds no file at the path, so this is a store that
-  // is not there: a link operation creates the file that the link names.
+  // is not there: a link operation creates the file that the link names. No
+  // entry can be read for either link, and no finding speaks of the store.
   {
     name: "a symbolic link that leads nowhere in the place of the store, a linked file changed",
-    failsAt: [],
+    failsAt: EVERY_LEVEL,
     storeFinding: false,
-    drift: [],
+    drift: BOTH_UNRECORDED,
     needsSymlinks: true,
     write: (dir) => {
       storeProject(dir);
@@ -333,7 +349,7 @@ export const STORE_PROJECTS: readonly StoreProject[] = [
     name: "no store, a linked file deleted",
     failsAt: EVERY_LEVEL,
     storeFinding: false,
-    drift: ["E-IMPL-B: missing"],
+    drift: ["E-IMPL: unrecorded", "E-IMPL-B: missing"],
     write: (dir) => {
       storeProject(dir);
       rmSync(storePath(dir));
@@ -342,13 +358,87 @@ export const STORE_PROJECTS: readonly StoreProject[] = [
   },
   {
     name: "no store, a linked file changed",
-    failsAt: [],
+    failsAt: EVERY_LEVEL,
     storeFinding: false,
-    drift: [],
+    drift: BOTH_UNRECORDED,
     write: (dir) => {
       storeProject(dir);
       rmSync(storePath(dir));
       changeA(dir);
+    },
+  },
+  // A link to code without a recorded baseline (REQ-CORE-CHECK-UNRECORDED).
+  {
+    name: "entry of the first edge taken out, no file changed",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: ["E-IMPL: unrecorded"],
+    write: (dir) => {
+      storeProject(dir);
+      removeEntry(dir, "E-IMPL");
+    },
+  },
+  {
+    name: "no store, no file changed",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: BOTH_UNRECORDED,
+    write: (dir) => {
+      storeProject(dir);
+      rmSync(storePath(dir));
+    },
+  },
+  {
+    name: "store without entries, no file changed",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: BOTH_UNRECORDED,
+    write: (dir) => {
+      storeProject(dir);
+      writeFileSync(storePath(dir), "{}\n");
+    },
+  },
+  {
+    name: "a link to a directory that exists",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: ["E-IMPL: unrecorded"],
+    write: (dir) => storeProject(dir, twoLinks(TO_DIRECTORY)),
+  },
+  {
+    // The entry is the record of a file the edge named before. A directory
+    // has no content it could be the record of (ADR-0032).
+    name: "a link to a directory that exists, with an entry under its edge",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: ["E-IMPL: unrecorded"],
+    write: (dir) => {
+      // Both entries are recorded, and then the first link is repointed.
+      storeProject(dir);
+      writeFileSync(join(dir, "requirements.rqml"), twoLinks(TO_DIRECTORY));
+    },
+  },
+  {
+    name: "a link without an entry, its file deleted",
+    failsAt: EVERY_LEVEL,
+    storeFinding: false,
+    drift: ["E-IMPL: missing"],
+    write: (dir) => {
+      storeProject(dir);
+      removeEntry(dir, "E-IMPL");
+      rmSync(join(dir, "src", "a.ts"));
+    },
+  },
+  {
+    name: "no store, a link to an https address and a verifiedBy link to a test that exists",
+    failsAt: [],
+    storeFinding: false,
+    drift: [],
+    write: (dir) => {
+      const xml = spec({ trace: [SATISFIES, VERIFIED, TO_WEB].join("\n    ") });
+      writeFileSync(join(dir, "requirements.rqml"), xml);
+      mkdirSync(join(dir, "test"));
+      writeFileSync(join(dir, "test", "a.test.ts"), "// a test\n");
     },
   },
   unreadEntry("a number", 1),
@@ -358,14 +448,15 @@ export const STORE_PROJECTS: readonly StoreProject[] = [
   unreadEntry("null", null),
   unreadEntry("a text in no known form", "v9:abc"),
   unreadEntry("an empty text", ""),
+  // The store holds the entry of the other edge and none under this name.
   {
     name: "edge named constructor, no entry for it",
-    failsAt: [],
+    failsAt: EVERY_LEVEL,
     storeFinding: false,
-    drift: [],
+    drift: ["constructor: unrecorded"],
     write: (dir) => {
       storeProject(dir, twoLinks(NAMED_CONSTRUCTOR));
-      writeFileSync(storePath(dir), "{}\n");
+      removeEntry(dir, "constructor");
     },
   },
   {

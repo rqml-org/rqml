@@ -74,7 +74,9 @@ fails not only when linked code is *deleted* but when it *changes* without the
 spec changing — that's drift detection, and it's a pure function of your repo:
 no language model is involved in any verdict. When a change *is* intentional,
 `rqml link --refresh <edge-id>` blesses it (and `--update` repoints an edge
-whose implementation moved), so the trace never needs hand-editing either.
+whose implementation moved), so the trace never needs hand-editing either. A
+linked file with no recorded hash fails the check as well, so a baseline that
+was never committed shows as a red build and not as a green one.
 
 ## 4. Gate CI
 

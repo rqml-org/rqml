@@ -66,6 +66,28 @@ holds the order of the steps itself. A spec file that cannot be read or written,
 and a baseline store that cannot be written, are errors of the tool. A baseline
 store that cannot be read is an answer with `ok: false`: nothing was written.
 
+Where `append` or `update` writes an `implements` link and records no baseline
+for it, the answer holds two more fields beside `baselineRecorded: false`:
+`baselineReason`, which says what the address names (a file that is not there, a
+directory, a file that cannot be read, or no file on this machine), and
+`checkFails`, which says whether `rqml_check` fails on the link as it stands. The
+link is written all the same. An answer with `baselineRecorded: true`, and the
+answer for a link that carries no baseline (`verifiedBy` and the other types),
+are as before. Before 0.10.0 the tool answered `baselineRecorded: false` and gave
+no reason.
+
+`rqml_check` returns in `drift` each `implements` link the check fails on at
+every level, and the `status` of each says why: `missing` (the file is not
+there), `changed` (it does not match the hash recorded for the link) or
+`unrecorded` (the file is there, and no hash is recorded for the link). An
+unrecorded link is settled by `rqml_link` with `mode: "refresh"` and its
+`edgeId`; a link to a directory has to be repointed at a file. The answer of
+`rqml_check` holds the status and not the words of the finding, so it does not
+say which of the two a link is: the refresh of a link to a directory is refused,
+and its `error` says that the link names a directory. Before 0.10.0 a
+link without a recorded hash passed, whatever its file held (see
+[A link without a recorded baseline](./cli.md#a-link-without-a-recorded-baseline)).
+
 `rqml_check` returns `contextChanged` beside `drift`: links whose file changed
 but whose named `#fragment` did not, which is advisory rather than drift except
 at `strictness: "certified"` (see
@@ -107,7 +129,8 @@ stdio. For example:
   spec textually — comments and formatting survive — and write the file only
   when the edited document still validates; refresh mode writes only the
   baseline store. The recorded hashes are what let subsequent `rqml_check`
-  calls detect *changed* implementations, not just missing ones.
+  calls detect *changed* implementations, not just missing ones; a link to a
+  file without a recorded hash fails the check.
 - **Deterministic.** Like the rest of the toolchain, the verdicts involve no
   language model — the agent proposes RQML, the engine disposes.
 

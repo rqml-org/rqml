@@ -839,10 +839,17 @@ exports[`rqml_check with an explicit level > is unchanged: complete, no baseline
     "unimplementedRequirements": [],
     "unverifiedRequirements": [],
   },
-  "drift": [],
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "unrecorded",
+      "uri": "src/a.ts",
+    },
+  ],
   "strictness": "certified",
   "valid": true,
-  "verdict": "pass",
+  "verdict": "fail",
 }
 `;
 
@@ -857,10 +864,17 @@ exports[`rqml_check with an explicit level > is unchanged: complete, no baseline
     "unimplementedRequirements": [],
     "unverifiedRequirements": [],
   },
-  "drift": [],
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "unrecorded",
+      "uri": "src/a.ts",
+    },
+  ],
   "strictness": "relaxed",
   "valid": true,
-  "verdict": "pass",
+  "verdict": "fail",
 }
 `;
 
@@ -875,10 +889,17 @@ exports[`rqml_check with an explicit level > is unchanged: complete, no baseline
     "unimplementedRequirements": [],
     "unverifiedRequirements": [],
   },
-  "drift": [],
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "unrecorded",
+      "uri": "src/a.ts",
+    },
+  ],
   "strictness": "standard",
   "valid": true,
-  "verdict": "pass",
+  "verdict": "fail",
 }
 `;
 
@@ -893,10 +914,17 @@ exports[`rqml_check with an explicit level > is unchanged: complete, no baseline
     "unimplementedRequirements": [],
     "unverifiedRequirements": [],
   },
-  "drift": [],
+  "drift": [
+    {
+      "edgeId": "E-IMPL",
+      "requirementId": "REQ-A",
+      "status": "unrecorded",
+      "uri": "src/a.ts",
+    },
+  ],
   "strictness": "strict",
   "valid": true,
-  "verdict": "pass",
+  "verdict": "fail",
 }
 `;
 

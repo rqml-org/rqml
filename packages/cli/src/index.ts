@@ -34,8 +34,8 @@ Commands:
   lint [path]        Semantic lint findings; severity scales with --strictness (exit 1 on error)
   check [path]       Deterministic gate: document validation + trace coverage + drift
   link <id> <uri>    Record a trace edge (any type) and its drift baseline
-                     (--update repoints an existing edge; --refresh <edge-id>
-                     re-records only the baseline for an intentional change)
+                     (--update repoints an existing edge; --refresh <edge-id> ...
+                     re-records only the baseline of each edge named)
   show <id>          Extract one artifact with its trace neighborhood
   overview [path]    Readable spec projection (whole, or --section/--id scoped)
   impact <id>        What is affected, transitively, if this artifact changes
@@ -63,7 +63,7 @@ Options:
   --kind <kind>          Locator kind hint for link (default: code/test by type)
   --title <title>        Locator title hint for link
   --update               Replace the external locator of an existing edge (link)
-  --refresh <edge-id>    Re-record the drift baseline for one edge (link)
+  --refresh <edge-id> ...  Re-record the drift baseline of each edge named, all or none (link)
   -h, --help             Show this help
   -v, --version          Show version
 

@@ -21,7 +21,9 @@ reuses, so there is one implementation of how RQML is parsed and checked
   at a strictness level. `rqml check` and the MCP `rqml_check` tool both call it, so
   the rules for what fails at which level exist once (`REQ-CORE-CHECK-VERDICT`).
   It reads the baseline store as the link operations do, and fails where the store
-  is there and cannot be read (`REQ-CORE-CHECK-STORE-READ`).
+  is there and cannot be read (`REQ-CORE-CHECK-STORE-READ`). It fails as well on a
+  link to code that is there and has no recorded baseline, whatever the reason
+  that there is none (`REQ-CORE-CHECK-UNRECORDED`).
   `declaredStrictness()` and `resolveStrictness()` read the level a project declares
   in `AGENTS.md`.
 - **Edit** — `appendTraceEdge`/`updateTraceEdge`/`removeTraceEdge` record, repoint
@@ -35,8 +37,10 @@ reuses, so there is one implementation of how RQML is parsed and checked
   and `removeLink` work on a spec file and the baseline store of its project
   together: the edit, the validation, the hash of the linked file and the two
   writes, in one order. `rqml link` and the MCP `rqml_link` tool both call them
-  (`REQ-CORE-LINK-BASELINE`). `addressFrom` writes a path typed in another
-  directory as the address from the directory of the spec file.
+  (`REQ-CORE-LINK-BASELINE`). Where no baseline is recorded for a link to code,
+  the result says what the address names and whether the check fails on the link
+  as it stands (`REQ-LOOP-LINK-UNRECORDED`). `addressFrom` writes a path typed in
+  another directory as the address from the directory of the spec file.
 - **Export** — document outline + Markdown (`buildOutline`/`outlineToMarkdown`,
   `projectOutline` to scope), and the **traceability matrix** (`buildMatrix`):
   one row per requirement with status, goals, code, tests, and coverage.

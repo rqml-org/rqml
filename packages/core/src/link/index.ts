@@ -21,8 +21,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   type ImplementsLink,
+  type LinkedArtifact,
   decodeBaselineEntry,
   implementsLinks,
+  isDrift,
+  linkStatus,
+  linkedArtifact,
   measureLink,
   readBaselineStore,
   writeBaselineStore,
@@ -134,17 +138,45 @@ export type BaselineOutcome =
       edgeId: string;
       recorded: false;
       /**
-       * Why none was recorded: the edge is not one that carries a baseline,
-       * its artifact cannot be hashed, or the baseline store could not be
-       * written after the spec was. Only the last is a fault.
+       * Why none was recorded: the edge is not one that carries a baseline, or
+       * the baseline store could not be written after the spec was. Only the
+       * last is a fault.
        */
-      cause: NoBaseline | "store-not-written";
+      cause: "no-such-edge" | "no-baseline" | "store-not-written";
       /** The same in words. */
       reason: string;
+    }
+  | {
+      edgeId: string;
+      recorded: false;
+      /** The edge carries a baseline, and its artifact cannot be hashed. */
+      cause: "unhashable";
+      /** Why it cannot, worded for what the address names. */
+      reason: string;
+      /** What the address of the link names (ADR-0031, point 5). */
+      artifact: UnhashableArtifact;
+      /**
+       * Whether the check fails on the link as it stands. It is the judgement
+       * of the check itself, against the baseline store as the operation left
+       * it (REQ-LOOP-LINK-UNRECORDED).
+       */
+      checkFails: boolean;
     };
 
 /** Why an edge has no baseline to record. */
 export type NoBaseline = "no-such-edge" | "no-baseline" | "unhashable";
+
+/**
+ * What the address of a link names where its content cannot be recorded: a
+ * file that is not there, a directory, a file that is there and cannot be
+ * read, or no file on this machine (an address with a scheme other than
+ * `file:`).
+ */
+export type UnhashableArtifact =
+  | "missing-file"
+  | "directory"
+  | "unreadable-file"
+  | "not-a-file";
 
 /** The file that an operation could not read or write. */
 export type FileFault =
@@ -164,8 +196,16 @@ export interface LinkRefusal {
   cause?: FileFault;
   /** The findings of the validator, where the result of the edit did not validate. */
   diagnostics?: Diagnostic[];
-  /** In a refresh: each edge that cannot be refreshed, with its reason. */
-  edges?: { edgeId: string; cause: NoBaseline; reason: string }[];
+  /**
+   * In a refresh: each edge that cannot be refreshed, with its reason, and
+   * with what its address names where that is the reason.
+   */
+  edges?: {
+    edgeId: string;
+    cause: NoBaseline;
+    reason: string;
+    artifact?: UnhashableArtifact;
+  }[];
 }
 
 export type RecordLinkResult =
@@ -298,7 +338,7 @@ function linkOf(document: RqmlDocument, edgeId: string): ImplementsLink | undefi
 function noBaselineOf(
   document: RqmlDocument,
   edgeId: string,
-): { cause: NoBaseline; reason: string } {
+): { cause: "no-such-edge" | "no-baseline"; reason: string } {
   return document.trace.some((edge) => edge.id === edgeId)
     ? {
         cause: "no-baseline",
@@ -309,18 +349,25 @@ function noBaselineOf(
 
 type Measured =
   | { hash: string; uri: string; scope: "file" | "fragment" }
-  | { cause: "unhashable"; reason: string; address: "read" | "not-read" };
+  | { cause: "unhashable"; reason: string; address: "not-read" }
+  | {
+      cause: "unhashable";
+      reason: string;
+      address: "read";
+      artifact: UnhashableArtifact;
+    };
 
 /**
- * The baseline value of a link as its artifact is now, or why it has none: no
- * file is there to hash (`address: "read"`), or the address itself cannot be
- * read as the address of a file on this machine (`"not-read"`), which the
- * check could not read either.
+ * The baseline value of a link as its artifact is now, or why it has none:
+ * what the address names has no content that can be recorded (`address:
+ * "read"`, with what it names), or the address itself cannot be read as the
+ * address of a file on this machine (`"not-read"`), which the check could not
+ * read either.
  */
 function measure(link: ImplementsLink, baseDir: string): Measured {
-  let hash: string | undefined;
+  let artifact: LinkedArtifact;
   try {
-    hash = measureLink(link, baseDir);
+    artifact = linkedArtifact(link.uri, baseDir);
   } catch (error) {
     return {
       cause: "unhashable",
@@ -328,15 +375,43 @@ function measure(link: ImplementsLink, baseDir: string): Measured {
       address: "not-read",
     };
   }
+  const none = (what: UnhashableArtifact, reason: string): Measured => ({
+    cause: "unhashable",
+    reason: `"${link.uri}" ${reason}`,
+    address: "read",
+    artifact: what,
+  });
+  if (artifact.kind === "not-a-file") {
+    return none("not-a-file", "names no file on this machine");
+  }
+  if (artifact.kind === "missing") {
+    return none("missing-file", "names a file that is not there");
+  }
+  if (artifact.kind === "directory") {
+    return none(
+      "directory",
+      "names a directory, and a directory has no content to record; the link has to name a file",
+    );
+  }
+  const hash = measureLink(link, baseDir);
   if (hash === undefined) {
-    return {
-      cause: "unhashable",
-      reason: `"${link.uri}" cannot be hashed (missing file or non-filesystem URI)`,
-      address: "read",
-    };
+    return none(
+      "unreadable-file",
+      `names a file that cannot be read${unreadable(artifact.path)}`,
+    );
   }
   const scope = decodeBaselineEntry(hash)?.spanHash !== undefined ? "fragment" : "file";
   return { hash, uri: link.uri, scope };
+}
+
+/** Why a file that is there cannot be read, in brackets, where the system says. */
+function unreadable(path: string): string {
+  try {
+    readFileSync(path);
+    return "";
+  } catch (error) {
+    return ` (${reasonOf(error)})`;
+  }
 }
 
 /** Writes the spec file, or says why it is not written. */
@@ -393,7 +468,7 @@ function writeLink(
 
   const unwritten = writeSpec(spec, edit.xml);
   if (unwritten !== undefined) return unwritten;
-  if ("reason" in measured) {
+  if ("address" in measured) {
     const stays = Object.hasOwn(store.entries, edgeId)
       ? "; the baseline recorded for this edge before stays"
       : "";
@@ -402,6 +477,9 @@ function writeLink(
       recorded: false,
       cause: measured.cause,
       reason: `${measured.reason}${stays}`,
+      artifact: measured.artifact,
+      // The store is as it was, so this is what the check finds next.
+      checkFails: isDrift(linkStatus(link, spec.baseDir, store.entries)),
     };
   }
   try {
@@ -495,9 +573,13 @@ export function refreshBaselines(
         : measure(link, spec.baseDir)),
     };
   });
-  const edges = measured.flatMap((one) =>
-    "reason" in one ? [{ edgeId: one.edgeId, cause: one.cause, reason: one.reason }] : [],
-  );
+  const edges = measured.flatMap((one) => {
+    if (!("reason" in one)) return [];
+    const { edgeId, cause, reason } = one;
+    return "artifact" in one
+      ? [{ edgeId, cause, reason, artifact: one.artifact }]
+      : [{ edgeId, cause, reason }];
+  });
   if (edges.length > 0) {
     const first = edges[0];
     const what =

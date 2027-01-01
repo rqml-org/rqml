@@ -70,14 +70,33 @@ function bumpedManifests() {
 }
 
 /**
- * Edges the shipped engine reports as stale, `[{edgeId, uri}]`.
+ * Sort the links of a check report into those whose baseline a bump can have
+ * made stale, and the rest of the drift.
  *
- * Both lists matter. `drift` is the blocking kind. `contextChanged` is the
- * fragment-scoped downgrade (ADR-0018): the file moved but the named fragment
- * did not, so it only warns — but it warns on every release until the hash is
- * re-recorded, which is exactly the recurring noise this exists to end.
+ * Stale is a link whose artifact CHANGED against the baseline recorded for
+ * it, and the fragment-scoped downgrade of the same (`contextChanged`,
+ * ADR-0018): the file moved but the named fragment did not, so it only warns —
+ * but it warns on every release until the hash is re-recorded, which is
+ * exactly the recurring noise this exists to end.
+ *
+ * Everything else in `drift` is left alone. A link that has no recorded
+ * baseline (`unrecorded`) was not made stale by a bump: nothing was ever
+ * recorded for it, so recording it here would accept a file that nobody read,
+ * on the strength of a diff that shows the version field alone. The same
+ * holds for a link whose file is missing, and for any status this script does
+ * not know.
  */
-function staleEdges() {
+export function sortDrift(report) {
+  const drift = Array.isArray(report?.drift) ? report.drift : [];
+  const context = Array.isArray(report?.contextChanged) ? report.contextChanged : [];
+  return {
+    stale: [...drift.filter((link) => link?.status === "changed"), ...context],
+    other: drift.filter((link) => link?.status !== "changed"),
+  };
+}
+
+/** The check report of the shipped engine, sorted by {@link sortDrift}. */
+function checkedDrift() {
   let stdout = "";
   try {
     // check exits 2 on drift — the case we are here to handle — so a non-zero
@@ -91,13 +110,9 @@ function staleEdges() {
     stdout = err.stdout ?? "";
   }
   try {
-    const report = JSON.parse(stdout);
-    return [
-      ...(Array.isArray(report.drift) ? report.drift : []),
-      ...(Array.isArray(report.contextChanged) ? report.contextChanged : []),
-    ];
+    return sortDrift(JSON.parse(stdout));
   } catch {
-    return [];
+    return { stale: [], other: [] };
   }
 }
 
@@ -117,10 +132,18 @@ function main() {
 
   const repinned = [];
   const skipped = [];
+  const { stale, other } = checkedDrift();
+  // Locators may carry a fragment (`path#symbol`); the manifest is the path part.
+  const pathOf = (uri) => relative(ROOT, resolve(ROOT, String(uri).split("#")[0]));
 
-  for (const { edgeId, uri } of staleEdges()) {
-    // Locators may carry a fragment (`path#symbol`); the manifest is the path part.
-    const path = relative(ROOT, resolve(ROOT, uri.split("#")[0]));
+  for (const { edgeId, uri, status } of other) {
+    skipped.push(
+      `${edgeId} (${pathOf(uri)}) — ${status}: no baseline of it was made stale by this bump`,
+    );
+  }
+
+  for (const { edgeId, uri } of stale) {
+    const path = pathOf(uri);
     if (!bumped.has(path)) {
       skipped.push(`${edgeId} (${path}) — not touched by this bump`);
       continue;
@@ -148,6 +171,6 @@ function main() {
   for (const entry of skipped) console.log(`• left drifted: ${entry}`);
 }
 
-// Importable for its classifier without running the release side effects.
+// Importable for its classifiers without running the release side effects.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   main();
