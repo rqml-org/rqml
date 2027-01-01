@@ -2,13 +2,32 @@ import { readFileSync } from "node:fs";
 import { computeCoverage, lint, parse, resolveTrace } from "@rqml/core";
 import {
   type Args,
+  type CommandArguments,
   EXIT,
   adrDirFor,
-  isWorkspace,
+  flagOn,
   parseArgs,
   resolveSpecPath,
+  workspaceTogether,
 } from "../runtime.js";
 import { type SpecRunResult, runWorkspace } from "../workspace.js";
+
+/**
+ * What `rqml status` takes (ADR-0033, point 9). `--strictness` is taken and
+ * has no effect: the summary does not depend on a level, and released plugins
+ * pass the option (point 10).
+ */
+export const STATUS_ARGUMENTS: CommandArguments = {
+  command: "status",
+  usage: `usage: rqml status [path] [--json] [--spec <path>] [--base-dir <dir>] [--strictness <level>]
+       rqml status --workspace [--ignore <names>] [--json] [--base-dir <dir>] [--strictness <level>]
+       --strictness is taken and has no effect on status`,
+  values: ["spec", "base-dir", "ignore", "strictness"],
+  lists: ["ignore"],
+  switches: ["json", "workspace"],
+  plain: ["[path]"],
+  together: workspaceTogether,
+};
 
 /** Summarize one already-resolved spec, returning its result without printing. */
 function statusOne(path: string, _args: Args): SpecRunResult {
@@ -66,8 +85,8 @@ function statusOne(path: string, _args: Args): SpecRunResult {
  * ambiguous directories are noted but do not fail an informational command.
  */
 export async function runStatus(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
-  if (isWorkspace(args)) {
+  const args = parseArgs(rest, STATUS_ARGUMENTS);
+  if (flagOn(args, "workspace")) {
     return runWorkspace("status", args, statusOne, { ambiguityBlocks: false });
   }
   const result = statusOne(resolveSpecPath(args), args);

@@ -1,23 +1,21 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { COMMANDS } from "../src/arguments.js";
 
 const read = (rel: string) =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
-const INDEX = read("../src/index.ts");
 const README = read("../README.md");
 
 /**
- * Command names from the `main()` dispatch switch — the authoritative surface.
- * Excludes `-v`/`-h`/`--version`/`--help` (they start with `-`) and `default`.
+ * The names of the commands, from the table that the entry point runs them
+ * from: the authoritative surface.
  */
-const commands = [...INDEX.matchAll(/case "([a-z][a-z-]*)":/g)].map(
-  (m) => m[1] as string,
-);
+const commands = Object.keys(COMMANDS);
 
 describe("the published CLI README tracks the command surface (drift guard)", () => {
-  it("derives a non-trivial command set from the dispatch", () => {
+  it("derives a non-trivial command set from the table of commands", () => {
     expect(commands).toContain("validate");
     expect(commands).toContain("lint");
     expect(commands.length).toBeGreaterThanOrEqual(12);

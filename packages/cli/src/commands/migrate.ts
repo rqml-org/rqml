@@ -1,17 +1,25 @@
 import { writeFileSync } from "node:fs";
 import { MIGRATE_TARGET, migrateDocument } from "@rqml/core";
 import { printDiagnostics } from "../report.js";
-import { EXIT, UsageError, parseArgs, readSpec, specArgs } from "../runtime.js";
-
-const USAGE = "usage: rqml migrate [path] [--dry-run] [--spec <path>]";
+import { type CommandArguments, EXIT, flagOn, parseArgs, readSpec } from "../runtime.js";
 
 /**
- * Options this command understands; anything else is refused rather than
- * ignored (REQ-CLI-SAFE-INVOCATION). migrate rewrites the user's source of
- * truth and takes no required argument, so an unrecognized flag must never be
- * silently dropped and allowed to fall through to a write.
+ * What `rqml migrate` takes (ADR-0033, point 9). Anything else is refused by
+ * the reader rather than passed over (REQ-CLI-SAFE-INVOCATION,
+ * REQ-CLI-ARGUMENTS-PLACED): migrate rewrites the user's source of truth and
+ * needs no argument, so an argument it cannot place must never fall through to
+ * a write. `--dry-run` takes no value, so a path after it is still the file
+ * named: it used to become the value of the option, which switched the dry run
+ * off and rewrote the spec of the working directory.
  */
-const KNOWN_FLAGS = new Set(["dry-run", "spec", "base-dir", "json", "strictness"]);
+export const MIGRATE_ARGUMENTS: CommandArguments = {
+  command: "migrate",
+  usage:
+    "usage: rqml migrate [path] [--dry-run] [--json] [--spec <path>] [--base-dir <dir>]",
+  values: ["spec", "base-dir"],
+  switches: ["json", "dry-run"],
+  plain: ["[path]"],
+};
 
 /**
  * `rqml migrate` — rewrite a 2.0.1/2.1.0 spec to the current schema version
@@ -24,17 +32,14 @@ const KNOWN_FLAGS = new Set(["dry-run", "spec", "base-dir", "json", "strictness"
  * written when the migrated document validates against the target schema.
  */
 export async function runMigrate(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
-  for (const name of args.flags.keys()) {
-    if (!KNOWN_FLAGS.has(name)) {
-      throw new UsageError(`unknown option "--${name}"\n${USAGE}`);
-    }
-  }
-  const dryRun =
-    args.flags.get("dry-run") === true || args.flags.get("dry-run") === "true";
-  if (args.positionals.length > 1) throw new UsageError(USAGE);
+  const args = parseArgs(rest, MIGRATE_ARGUMENTS);
+  const dryRun = flagOn(args, "dry-run");
 
-  const { path, xml } = readSpec(specArgs(args));
+  // The plain argument is the spec file, as the usage shows it
+  // (REQ-CLI-SPEC-NAMED). It used to be thrown away before the spec was looked
+  // for, so `rqml migrate other.rqml` rewrote the spec of the working
+  // directory and left the file named as it was.
+  const { path, xml } = readSpec(args);
   const result = migrateDocument(xml);
   if (!result.ok) {
     process.stderr.write(`✗ migrate failed: ${result.error}\n`);

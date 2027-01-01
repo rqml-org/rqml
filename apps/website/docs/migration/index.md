@@ -44,7 +44,7 @@ Only the root element and the trace edges differ afterwards; the document's nine
 - **The file is only written if the result validates** against the target schema. If it would not, nothing is written and the diagnostics are printed.
 - **The rewritten document parses to an identical trace model.** This is enforced by a guard, not just by construction.
 - **Commented-out edges stay commented out.** Edge locations are resolved against comment-masked text, so a stale copy of an edge inside an XML comment can never absorb the rewrite and leave the live edge behind.
-- **Unrecognized flags are refused** rather than ignored, because `migrate` takes no required argument and a silently-dropped flag would fall through to a write.
+- **Unrecognized flags are refused** rather than ignored, because `migrate` takes no required argument and a silently-dropped flag would fall through to a write. Since `@rqml/cli` 0.14.0 the same holds for every argument it cannot place, and the path you give is the file it migrates: before that, `rqml migrate other.rqml` rewrote the spec it found in the working directory and left `other.rqml` as it was, and `rqml migrate --dry-run other.rqml` was no dry run.
 
 ## 2.1.0 → 2.2.0: compact trace edges
 

@@ -1,7 +1,23 @@
 import { readFileSync } from "node:fs";
 import { type Strictness as LintStrictness, lint, parse } from "@rqml/core";
 import { formatDiagnostic } from "../report.js";
-import { EXIT, adrDirFor, parseArgs, resolveSpecPath } from "../runtime.js";
+import {
+  type CommandArguments,
+  EXIT,
+  adrDirFor,
+  parseArgs,
+  resolveSpecPath,
+} from "../runtime.js";
+
+/** What `rqml lint` takes (ADR-0033, point 9). */
+export const LINT_ARGUMENTS: CommandArguments = {
+  command: "lint",
+  usage:
+    "usage: rqml lint [path] [--strictness <level>] [--json] [--spec <path>] [--base-dir <dir>]",
+  values: ["spec", "base-dir", "strictness"],
+  switches: ["json"],
+  plain: ["[path]"],
+};
 
 /** Map the CLI's strictness vocabulary to @rqml/core's lint strictness ladder. */
 const LINT_STRICTNESS: Record<string, LintStrictness> = {
@@ -18,7 +34,7 @@ const LINT_STRICTNESS: Record<string, LintStrictness> = {
  * --strictness strict` is a usable document-quality gate for CI.
  */
 export async function runLint(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
+  const args = parseArgs(rest, LINT_ARGUMENTS);
   const path = resolveSpecPath(args);
   const parsed = parse(readFileSync(path, "utf8"));
   if (!parsed.ok) {

@@ -58,18 +58,85 @@ drift baseline are covered in the [Migration guide](/docs/migration).
 
 | Flag | Meaning |
 |------|---------|
-| `--json` | Emit machine-readable JSON (for `status`, `check`, `validate`, `link`, `show`, `impact`, `matrix`) — for control loops and editor hooks |
+| `--json` | Emit machine-readable JSON, for every command but `init` — for control loops and editor hooks |
 | `--strictness <level>` | `relaxed` · `standard` · `strict` · `certified` — how aggressively `check` gates. Without it, `check` runs at the level the project declares in `AGENTS.md`, or at `standard` when none is declared; `lint` defaults to `standard` |
-| `--base-dir <dir>` | Where spec discovery starts (and the `--workspace` root), and where a path given to `link` is read from; code links resolve against the spec's own directory |
-| `--workspace`, `--all` | Run `validate` / `status` / `check` across every spec in the repository, with one aggregated exit code (non-zero if any unit fails) — see the [Monorepo guide](/docs/monorepo) |
-| `--ignore <names>` | Comma-separated directory names to skip during `--workspace` discovery |
-| `--spec <path>` | Explicit spec file, for any command. Required by `link`, `show`, and `impact`, whose positional argument is an artifact id rather than a path; for the commands that take a path positionally it is an equivalent spelling, and giving both a positional and a *different* `--spec` is an error rather than one silently winning |
+| `--base-dir <dir>` | Where spec discovery starts (and the `--workspace` root), and where a spec path and a path given to `link` are read from; code links resolve against the spec's own directory |
+| `--workspace`, `--all` | Run `validate` / `status` / `check` across every spec in the repository, with one aggregated exit code (non-zero if any unit fails) — see the [Monorepo guide](/docs/monorepo). The two names are one option. It takes no spec path and no `--spec`: the directory is named with `--base-dir` |
+| `--ignore <names>` | Comma-separated directory names to skip during `--workspace` discovery. Refused without `--workspace` |
+| `--spec <path>` | Explicit spec file, for every command that reads one. It is how `link`, `show`, `impact`, `approve` and `gate` are pointed at a spec, since their positional arguments are ids and paths of code; for the commands that take the spec path positionally it is an equivalent spelling, and giving both a positional and a *different* `--spec` is an error rather than one silently winning |
 | `--type <type>` | Link type: `implements` (default) · `verifiedBy` |
 | `--id <id>` | Explicit edge id for `link`, or the root id for `skeleton` |
 | `--kind`, `--title` | Optional locator hints recorded on the edge by `link` (preserved on `--update` unless re-stated) |
 | `--update` | For `link`: replace the external locator of the *existing* edge — matched by `--id` or the derived id — instead of appending, and re-record its baseline entry |
 | `--refresh <edge-id> ...` | For `link`: re-record the drift baseline of each edge named — for an artifact that was changed on purpose, or for a link that has no baseline yet. All of the edges or none; the spec file is not touched |
 | `--dry-run` | For `migrate`: report the version change, edge count, and size delta without writing anything |
+
+## How arguments are read
+
+Every command declares the arguments it takes, and `rqml` places each word of an
+invocation against that declaration before the command reads or writes anything.
+A word it cannot place is refused: the command exits `64`, names the argument on
+the error stream with its own usage after it, prints nothing on the output
+stream, and writes no file.
+
+- **An option that takes no value never takes the word after it.** These are
+  `--json`, `--workspace` / `--all`, `--dry-run`, `--update` and `--list`. So
+  `rqml check --json other.rqml` checks `other.rqml` and answers in JSON. Such
+  an option may be written `--json=true` or `--json=false`; any other value is
+  refused.
+- **An option that takes a value** is written `--name value` or `--name=value`.
+  A value that begins with a dash is written with `=`, as in `--title=-draft-`:
+  after `--title` alone, a word that begins with a dash is not taken for the
+  value, and the run is refused.
+- **`--` ends the options.** Every word after it is a plain argument, so a path
+  that begins with a dash can be named: `rqml check -- -odd-name.rqml`. In
+  `rqml link --refresh`, every word after it is an edge.
+- **An empty word names nothing**, so it is refused wherever it stands: as a
+  plain argument, as the value of an option (`--spec=`, `--changed ""`), and as
+  a list that holds only commas (`--ignore ,`). A script that gives an empty
+  variable for a path or a filter would otherwise run as if the argument was not
+  there, on every file and unfiltered.
+- **`-h` or `--help` anywhere before a `--`** prints the help and does nothing
+  else, whatever the other arguments are.
+
+What is refused:
+
+| Refused | Example |
+|---------|---------|
+| An option the command does not take | `rqml check --strictnes strict`, `rqml approve REQ-PAY-001 --staus review` |
+| An option that takes a value and has none | `rqml approve REQ-PAY-001 --status` |
+| An option that takes no value, given one | `rqml check --json=yes` |
+| An option given more than once | `rqml check --strictness strict --strictness relaxed` |
+| A plain argument too many, or one too few | `rqml check a.rqml b.rqml`, `rqml approve REQ-PAY-001 REQ-PAY-002`, `rqml show` |
+| A word that begins with one dash | `rqml migrate -n` |
+| An empty argument, an empty value, and a list that names nothing | `rqml gate --changed ""`, `rqml overview --id=`, `rqml check --workspace --ignore ,` |
+| `--workspace` with a spec path or `--spec`, and `--ignore` without `--workspace` | `rqml check --workspace .` |
+| `rqml gate` with `--changed` and plain paths | `rqml gate --changed src/a.ts src/b.ts` |
+| `rqml skeleton --list` with a kind, `--id` or `--json` | `rqml skeleton --list req`; the list is printed as text |
+| `rqml link --update` with `--notes`, `--confidence`, `--tags`, `--status` or `--by`, or with a `--type` other than `implements` and `verifiedBy` | a repoint moves the address of a link and leaves the rest of it |
+| `rqml link` with a `--type` that is no trace type, or a `--confidence` that is no number from 0 to 1 written as a decimal | `rqml link REQ-PAY-001 src/a.ts --confidence 0x1` |
+| A word after `--version` | `rqml --version --json` |
+
+`--strictness` is taken by `validate` and `status` and has no effect there: it is
+accepted so that one set of arguments can be passed to `validate`, `status` and
+`check` alike. Its value must still be one of the four levels.
+
+What is judged here is what the words of the invocation show by themselves. A
+value that only the spec can judge is judged by the command, after it has read
+the spec: a status that the element does not take, or an id that the spec does
+not hold, ends in exit `1` and writes nothing.
+
+Before `@rqml/cli` 0.14.0 very little of this was refused: only `migrate` and
+the refresh of a link, which read their arguments themselves, refused an option
+they did not know. For the other commands the word after any option was taken
+for its value, an option the command did not know was passed over, the last of
+a repeated option won, and surplus arguments were dropped. So
+`rqml check --json other.rqml` reported on the spec of the working directory, a
+mistyped `--strictness` ran the check at the declared level, and
+`rqml migrate other.rqml` rewrote `requirements.rqml`. A script that relied on
+one of these now fails with exit `64` and a line that says which argument, which
+is the point: each of them was a run that did something other than what it was
+asked and reported success.
 
 ## The agent loop
 
@@ -257,9 +324,11 @@ or `--base-dir`, is an edge: before `--refresh` or after it, and also after
 are refreshed and printed in the order they were typed, and an edge named twice
 counts once. So that no edge is passed over without a word, the refresh refuses
 what it cannot place, as a usage error with exit `64`: an option it does not
-read (anything but `--spec`, `--base-dir` and `--json`), and `--spec` or
-`--base-dir` given twice. Before 0.13.0 the command read one edge and passed the
-others over without a word.
+read (anything but `--spec`, `--base-dir` and `--json`); `--spec`, `--base-dir`
+or `--json` given more than once; `--spec` or `--base-dir` without its value; a
+word that begins with one dash; an empty word; and a refresh that names no
+edge. `--` ends the options, so every word after it is an edge. Before 0.13.0
+the command read one edge and passed the others over without a word.
 
 With `--json`, a refresh of one edge is reported as before, and a refresh of
 several as the list of them:
@@ -392,9 +461,9 @@ Stable and documented, so scripts can branch on them:
 | Code | Meaning |
 |------|---------|
 | `0` | success |
-| `1` | validation failure (not well-formed, schema-invalid, or integrity error) |
+| `1` | validation failure (not well-formed, schema-invalid, or integrity error), and a write that is refused for what the spec holds (`approve`, `link`) |
 | `2` | check-gate failure (blocking drift or coverage) |
-| `64` | usage error |
+| `64` | usage error: an argument the command cannot place (see [How arguments are read](#how-arguments-are-read)), a value that the words alone show to be wrong (an unknown level of `--strictness`, an unknown link type or kind of snippet), or a spec that is not found |
 
 ## Examples
 
@@ -402,6 +471,7 @@ Stable and documented, so scripts can branch on them:
 rqml init                       # scaffold requirements.rqml + merge the RQML block into AGENTS.md
 rqml validate                   # is the spec structurally valid?
 rqml status --json | jq .       # coverage/lint summary as JSON
+rqml lint --strictness strict   # the lint findings one by one, at a stricter level
 rqml show REQ-PAY-001           # one requirement as markdown (add --json for data)
 rqml impact GOAL-CHECKOUT       # everything that traces to/from this goal, transitively
 rqml link REQ-PAY-001 src/payments/capture.ts#capture

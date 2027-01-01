@@ -5,19 +5,92 @@ import type { BaselineOutcome } from "@rqml/core/link";
 import { printDiagnostics } from "../report.js";
 import {
   type Args,
+  type CommandArguments,
   EXIT,
   UsageError,
+  flagOn,
   flagString,
   parseArgs,
+  refusal,
   resolveSpecPath,
   specArgs,
 } from "../runtime.js";
 
 const USAGE = `usage: rqml link <from> <to> [--type <traceType>] [--id <edge-id>] [--kind <k>] [--title <t>]
-                 [--notes <why>] [--confidence <0-1>] [--tags <a,b>] [--by <who>] [--status <s>] [--spec <path>]
-       rqml link <artifact-id> <uri> --update [--type implements|verifiedBy] [--id <edge-id>] [--kind <k>] [--title <t>] [--spec <path>]
-       rqml link --refresh <edge-id> [<edge-id> ...] [--spec <path>]
+                 [--notes <why>] [--confidence <0-1>] [--tags <a,b>] [--by <who>] [--status <s>]
+                 [--json] [--spec <path>] [--base-dir <dir>]
+       rqml link <artifact-id> <uri> --update [--type implements|verifiedBy] [--id <edge-id>] [--kind <k>] [--title <t>]
+                 [--json] [--spec <path>] [--base-dir <dir>]
+       rqml link --refresh <edge-id> [<edge-id> ...] [--json] [--spec <path>] [--base-dir <dir>]
        trace types: ${TRACE_TYPES.join(" ")}`;
+
+/** The options of a new link that a repoint does not read (ADR-0033, point 7). */
+const NOT_WITH_UPDATE = ["notes", "confidence", "tags", "status", "by"] as const;
+
+/**
+ * What `rqml link` takes where it writes or repoints a link (ADR-0033, point
+ * 9). The refresh reads its arguments itself (ADR-0032, and point 12 here).
+ */
+export const LINK_ARGUMENTS: CommandArguments = {
+  command: "link",
+  usage: USAGE,
+  values: [
+    "spec",
+    "base-dir",
+    "type",
+    "id",
+    "kind",
+    "title",
+    "notes",
+    "confidence",
+    "tags",
+    "status",
+    "by",
+  ],
+  lists: ["tags"],
+  switches: ["json", "update"],
+  plain: ["<from>", "<to>"],
+  together: (args) => {
+    // A value that can be judged from the words alone is judged before the
+    // spec is looked for (ADR-0034). Number() reads a blank as 0 and "0x1" as
+    // 1, and each was written into the spec as the confidence given.
+    const type = flagString(args, "type");
+    if (type !== undefined && !(TRACE_TYPES as readonly string[]).includes(type)) {
+      return `is given --type "${type}", which is no trace type`;
+    }
+    const confidence = flagString(args, "confidence");
+    if (
+      confidence !== undefined &&
+      !(/^(?:\d+\.?\d*|\.\d+)$/.test(confidence) && Number(confidence) <= 1)
+    ) {
+      return `is given --confidence "${confidence}", which is no number from 0 to 1 written as a decimal`;
+    }
+    if (!flagOn(args, "update")) return undefined;
+    if (type !== undefined && type !== "implements" && type !== "verifiedBy") {
+      return `does not take --type ${type} with --update, which maintains implements and verifiedBy links only`;
+    }
+    // A repoint moves the address of a link that exists and leaves the rest of
+    // it. These options of a new link were passed over without a word.
+    const unread = NOT_WITH_UPDATE.find((name) => args.flags.has(name));
+    return unread === undefined
+      ? undefined
+      : `does not take --${unread} with --update, which moves the address of a link and leaves the rest of it`;
+  },
+};
+
+/**
+ * True where the arguments ask for a refresh: a word `--refresh` or
+ * `--refresh=…` before a `--`. It is looked for in the arguments as they were
+ * typed, as a help request is, because the refresh reads its arguments itself
+ * (ADR-0033, point 12).
+ */
+export function isRefresh(rest: readonly string[]): boolean {
+  for (const word of rest) {
+    if (word === "--") return false;
+    if (word === "--refresh" || word.startsWith("--refresh=")) return true;
+  }
+  return false;
+}
 
 /** A positional that can only be an external locator, never a declared id. */
 function looksExternal(value: string): boolean {
@@ -42,20 +115,16 @@ function looksExternal(value: string): boolean {
  * library and whether the check fails on the link (REQ-LOOP-LINK-UNRECORDED).
  */
 export async function runLink(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
-  if (args.flags.has("refresh")) {
-    const { edgeIds, json } = refreshRequest(rest);
-    if (edgeIds.length === 0) throw new UsageError(USAGE);
-    return runRefresh({ ...args, json }, edgeIds);
+  if (isRefresh(rest)) {
+    const request = refreshRequest(rest);
+    return runRefresh(request.args, request.edgeIds);
   }
 
-  const [first, second] = args.positionals;
-  if (first === undefined || second === undefined) throw new UsageError(USAGE);
+  const args = parseArgs(rest, LINK_ARGUMENTS);
+  const first = args.positionals[0] as string;
+  const second = args.positionals[1] as string;
   const type = flagString(args, "type") ?? "implements";
-  if (!(TRACE_TYPES as readonly string[]).includes(type)) {
-    throw new UsageError(`unknown link type "${type}" (${TRACE_TYPES.join("|")})`);
-  }
-  const update = args.flags.get("update") === true || args.flags.get("update") === "true";
+  const update = flagOn(args, "update");
   const target = targetOf(args);
   const { addressFrom } = await import("@rqml/core/link");
   // A path is typed as it reads from the base directory of the command, and
@@ -68,9 +137,6 @@ export async function runLink(rest: string[]): Promise<number> {
   const address = (endpoint: string) => addressFrom(endpoint, fromDir, specDir);
 
   if (update) {
-    if (type !== "implements" && type !== "verifiedBy") {
-      throw new UsageError("--update maintains implements/verifiedBy edges only");
-    }
     // Legacy order is <artifact-id> <uri>; accept either order when it is
     // unambiguous which positional is the URI.
     const [artifactId, uri] =
@@ -78,7 +144,9 @@ export async function runLink(rest: string[]): Promise<number> {
     // The new address is never an identifier, so a bare file name is a path
     // here, read from where it was typed like any other.
     const moved = addressFrom(uri, fromDir, specDir, { external: true });
-    return runUpdate(args, target, { artifactId, uri: moved, type });
+    // The declaration has refused any other type beside --update.
+    const maintained = type === "verifiedBy" ? "verifiedBy" : "implements";
+    return runUpdate(args, target, { artifactId, uri: moved, type: maintained });
   }
 
   const request: LinkRequest = {
@@ -95,15 +163,7 @@ export async function runLink(rest: string[]): Promise<number> {
   const notes = flagString(args, "notes");
   if (notes !== undefined) request.notes = notes;
   const confidence = flagString(args, "confidence");
-  if (confidence !== undefined) {
-    const value = Number(confidence);
-    if (!Number.isFinite(value)) {
-      throw new UsageError(
-        `--confidence must be a number between 0 and 1, got "${confidence}"`,
-      );
-    }
-    request.confidence = value;
-  }
+  if (confidence !== undefined) request.confidence = Number(confidence);
   const tags = flagString(args, "tags");
   if (tags !== undefined) {
     request.tags = tags.split(/[\s,]+/).filter((t) => t !== "");
@@ -174,48 +234,99 @@ const REFRESH_VALUE_OPTIONS = new Set(["spec", "base-dir"]);
  * value of `--refresh`, and every other word that is neither an option nor the
  * value of `--spec` or `--base-dir` (ADR-0031, point 9; ADR-0032).
  *
- * No argument is passed over without a word (REQ-CLI-REFRESH-SEVERAL). The
- * reader of arguments that every command shares gives the word after any
- * option to that option, keeps one value for an option that stands twice, and
- * keeps an option it does not know without a word. Each of the three leaves
- * an edge as it is and says nothing. So the refresh reads its arguments
- * itself: `--refresh` may stand more than once, `--json` takes no value, an
- * option the refresh does not read is refused, and so is `--spec` or
- * `--base-dir` given twice.
+ * No argument is passed over without a word (REQ-CLI-REFRESH-SEVERAL). When
+ * this was written, the reader that the commands shared gave the word after
+ * any option to that option, kept one value for an option that stood twice,
+ * and kept an option it did not know without a word. Each of the three left an
+ * edge as it was and said nothing. So the refresh reads its arguments itself,
+ * and still does, because it places them otherwise than the reader of the
+ * other commands now does: `--refresh` may stand more than once, and every
+ * plain word is an edge, however many there are.
+ *
+ * In everything else it refuses what that reader refuses
+ * (REQ-CLI-ARGUMENTS-PLACED, ADR-0034): an option it does not read; `--spec`,
+ * `--base-dir` or `--json` given more than once; `--spec` or `--base-dir`
+ * without its value or with an empty one; a value for `--json` other than
+ * true or false; a word that begins with one dash; an empty word; and a
+ * refresh that names no edge. `--` ends the options here as well, so every
+ * word after it is an edge.
  */
-function refreshRequest(rest: string[]): { edgeIds: string[]; json: boolean } {
+export function refreshRequest(rest: readonly string[]): {
+  edgeIds: string[];
+  args: Args;
+} {
   const edgeIds: string[] = [];
-  const seen = new Set<string>();
-  let json = false;
+  const flags = new Map<string, string | boolean>();
+  let optionsEnded = false;
   for (let i = 0; i < rest.length; i++) {
     const word = rest[i] as string;
-    if (!word.startsWith("--")) {
+    if (word === "") {
+      throw refusal(LINK_ARGUMENTS, "is given an empty argument");
+    }
+    if (optionsEnded || !word.startsWith("-")) {
       edgeIds.push(word);
       continue;
+    }
+    if (word === "--") {
+      optionsEnded = true;
+      continue;
+    }
+    if (!word.startsWith("--")) {
+      throw refusal(
+        LINK_ARGUMENTS,
+        `does not take "${word}", which begins with a dash and is no option of the command`,
+      );
     }
     const eq = word.indexOf("=");
     const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
     const value = eq === -1 ? undefined : word.slice(eq + 1);
     if (name === "refresh") {
+      if (value === "") {
+        throw refusal(LINK_ARGUMENTS, "is given --refresh with an empty value");
+      }
       if (value !== undefined) edgeIds.push(value);
-    } else if (name === "json") {
-      if (value !== undefined && value !== "true" && value !== "false") {
-        throw new UsageError(`--json takes no value, and was given "${value}"\n${USAGE}`);
-      }
-      json = value !== "false";
-    } else if (REFRESH_VALUE_OPTIONS.has(name)) {
-      if (seen.has(name)) {
-        throw new UsageError(`--${name} is given twice\n${USAGE}`);
-      }
-      seen.add(name);
-      // The word after it is its value, as the shared reader takes it.
-      const next = rest[i + 1];
-      if (value === undefined && next !== undefined && !next.startsWith("-")) i++;
-    } else {
-      throw new UsageError(`--refresh does not take the option --${name}\n${USAGE}`);
+      continue;
     }
+    if (name !== "json" && !REFRESH_VALUE_OPTIONS.has(name)) {
+      throw refusal(LINK_ARGUMENTS, `--refresh does not take the option --${name}`);
+    }
+    if (flags.has(name)) {
+      throw refusal(LINK_ARGUMENTS, `is given --${name} more than once`);
+    }
+    if (name === "json") {
+      if (value !== undefined && value !== "true" && value !== "false") {
+        throw refusal(
+          LINK_ARGUMENTS,
+          `is given --json="${value}", and --json takes no value`,
+        );
+      }
+      flags.set(name, value !== "false");
+      continue;
+    }
+    // The word after it is its value, as the shared reader takes it.
+    const next = rest[i + 1];
+    const given =
+      value ?? (next !== undefined && !next.startsWith("-") ? next : undefined);
+    if (given === undefined) {
+      throw refusal(LINK_ARGUMENTS, `is given --${name} without its value`);
+    }
+    if (given === "") {
+      throw refusal(LINK_ARGUMENTS, `is given --${name} with an empty value`);
+    }
+    flags.set(name, given);
+    if (value === undefined) i++;
   }
-  return { edgeIds, json };
+  if (edgeIds.length === 0) {
+    throw refusal(LINK_ARGUMENTS, "--refresh names no edge");
+  }
+  const args: Args = {
+    positionals: [],
+    json: flags.get("json") === true,
+    strictness: "standard",
+    baseDir: resolve(String(flags.get("base-dir") ?? process.cwd())),
+    flags,
+  };
+  return { edgeIds, args };
 }
 
 type Target = { specPath: string; baseDir: string };
