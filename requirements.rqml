@@ -3046,6 +3046,112 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CLI-SPEC-NAMED" type="IR" title="A command works on the spec file it was given" status="approved" priority="must" appliesTo="cli">
+        <statement>
+          Where an invocation names a spec file, as the plain argument
+          that the usage of the command shows for it or with --spec, rqml
+          SHALL read, judge and write that file and no other. An option
+          that takes no value SHALL NOT take the word after it, so that a
+          path standing after such an option is still the file named.
+        </statement>
+        <rationale>
+          Tried on the released build (cli 0.13.0), in a directory that
+          holds a requirements.rqml that passes and a second file,
+          other.rqml, that is no valid spec. rqml check other.rqml fails,
+          as it should. rqml check --json other.rqml prints that
+          requirements.rqml passes, in plain text, and exits with 0: the
+          reader of arguments gives the word after any option to that
+          option, so the path became the value of --json, and the command
+          took the spec it found in the working directory. rqml validate,
+          status, lint and overview do the same, and so does --workspace
+          before a path. A build script that puts --json first gets a
+          pass for a spec that was never read. Two commands drop the
+          path although their usage shows one: rqml migrate other.rqml
+          rewrites requirements.rqml and leaves other.rqml as it was,
+          rqml migrate --dry-run other.rqml rewrites requirements.rqml
+          for good, and rqml matrix other.rqml reports on
+          requirements.rqml.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-CLI-SPEC-NAMED-AFTER-OPTION">
+            <given>A directory that holds a requirements.rqml that passes rqml check and a second spec file on which rqml check fails</given>
+            <when>rqml check is run with --json followed by the path of the second file</when>
+            <then>The answer is JSON and is about the second file, and the answer and the exit status are those of the same command with the option after the path.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-SPEC-NAMED-EVERY-COMMAND">
+            <given>The same directory</given>
+            <when>Each command whose usage shows a spec path is run with the path of the second file, once alone and once after each option of the command that takes no value</when>
+            <then>No run reports on requirements.rqml or writes it: each reports on the second file, as the command does where the file is named with --spec, or is refused as a usage error where the option does not go with a path.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-SPEC-NAMED-MIGRATE">
+            <given>A directory that holds two spec files of an earlier schema version, requirements.rqml and a second file</given>
+            <when>rqml migrate is run with the path of the second file, and in a fresh copy of the directory with --dry-run followed by that path</when>
+            <then>The first run rewrites the second file and leaves requirements.rqml byte-identical; the second run writes no file and reports on the second file.</then>
+          </criterion>
+        </acceptance>
+      </req>
+      <req id="REQ-CLI-ARGUMENTS-PLACED" type="IR" title="A command refuses an argument it cannot place" status="approved" priority="must" appliesTo="cli">
+        <statement>
+          rqml SHALL act on every argument of an invocation as the usage
+          of the command describes, or refuse the invocation. It SHALL
+          refuse where an argument cannot be placed: an option that the
+          command does not take, an option that takes a value and is
+          given none, an option given a value it does not take, an option
+          given more often than the command takes it, a plain argument
+          beyond those the command takes, and a word that begins with a
+          dash and is no option of the command. A refusal SHALL exit with
+          the usage status and name the argument, and the command SHALL
+          then write no file and report no result.
+        </statement>
+        <rationale>
+          Tried on the released build (cli 0.13.0). The reader of
+          arguments keeps an option it does not know without a word and
+          keeps the last value of an option given twice, and the commands
+          pass over plain arguments beyond the ones they read. So rqml
+          check --strictnes certified, with one letter missing, runs at
+          the declared level and passes where --strictness certified
+          fails; rqml check --strictness certified --strictness relaxed
+          runs at relaxed; and rqml check requirements.rqml other.rqml
+          checks the first file and says nothing of the second. The
+          commands that write do the same: rqml approve REQ-A --staus
+          review approves REQ-A, as does rqml approve REQ-A --status with
+          no value; rqml approve REQ-A REQ-B approves the first and exits
+          with 0; rqml link REQ-A src/a.ts --typ verifiedBy writes an
+          implements link and records its baseline; rqml migrate -n
+          rewrites the spec. REQ-CLI-SAFE-INVOCATION asks every command
+          that modifies files to reject an unrecognized flag, and of
+          those only migrate does. A verdict at a weaker level than the
+          one asked for, and an approval nobody asked for, are each
+          reported as a success.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-CLI-ARGS-UNKNOWN-OPTION">
+            <given>A project whose spec passes rqml check at the standard level and fails at certified</given>
+            <when>rqml check is run with --strictnes certified, and with --strictness certified followed by --strictness relaxed</when>
+            <then>Each run exits with the usage status, names the argument it refuses, and prints no verdict.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-ARGS-NO-WRITE">
+            <given>A project with a draft requirement, a second requirement and a source file</given>
+            <when>rqml approve is run for the first requirement with --staus review, with --status and no value, and with the identifier of the second requirement as a further argument; and rqml link is run for the first requirement and the file with --typ verifiedBy, and with a third plain argument</when>
+            <then>Each run exits with the usage status and names the argument it refuses, and the spec file and the baseline store are byte-identical.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-ARGS-EXTRA">
+            <given>A directory that holds two spec files</given>
+            <when>rqml check is run with both paths as plain arguments</when>
+            <then>The run exits with the usage status, names the second path, and prints no verdict.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-ARGS-EVERY-COMMAND">
+            <given>A project whose spec every command can read</given>
+            <when>Each command of rqml is run with an option that no command takes, and with a word that begins with one dash and is no option</when>
+            <then>Each run exits with the usage status and names the argument, and no file of the project is changed or created.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-ARGS-SHOWN-FORMS">
+            <given>The invocations that the help text of rqml and the documentation of the toolchain show</given>
+            <when>Each is run on a project it fits</when>
+            <then>None is refused as a usage error.</then>
+          </criterion>
+        </acceptance>
+      </req>
     </reqPackage>
 
     <reqPackage id="PKG-MCP" title="MCP server (rqml-mcp)" ownerRef="STK-TOOLBUILDERS">
@@ -4066,7 +4172,7 @@
     <edge id="E-VER-LOOP-MIGRATE" type="verifiedBy" from="REQ-LOOP-MIGRATE" to="packages/core/test/migrate.test.ts" toKind="test"/>
     <edge id="E-IMPL-LOOP-MIGRATE-CLI" type="implements" from="packages/cli/src/commands/migrate.ts" fromKind="code" to="REQ-LOOP-MIGRATE"/>
     <edge id="E-IMPL-CLI-SAFE-DISPATCH" type="implements" from="packages/cli/src/index.ts" fromKind="code" fromTitle="global -h/--help interception" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
-    <edge id="E-IMPL-CLI-SAFE-FLAGS" type="implements" from="packages/cli/src/commands/migrate.ts" fromKind="code" fromTitle="migrate rejects unknown flags" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-SAFE-FLAGS" type="implements" from="packages/cli/src/commands/migrate.ts" fromKind="code" fromTitle="migrate declares the arguments it takes, and the shared reader refuses every other" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CLI-SAFE-INVOCATION" type="verifiedBy" from="REQ-CLI-SAFE-INVOCATION" to="packages/cli/test/safe-invocation.test.ts" toKind="test" status="draft" createdBy="rqml"/>
     <edge id="E-IMPL-RELEASE-CHANGESET" type="implements" from=".github/workflows/ci.yml" fromKind="ci" fromTitle="changeset guard step" to="REQ-RELEASE-CHANGESET" status="draft" createdBy="rqml"/>
     <edge id="E-IMPL-CORE-ADR-REFS" type="implements" from="packages/core/src/lint/adr.ts" fromKind="code" to="REQ-CORE-ADR-REFS" status="draft" createdBy="rqml"/>
@@ -4218,6 +4324,25 @@
     <edge id="E-VER-LOOP-LINK-UNRECORDED-MCP" type="verifiedBy" from="REQ-LOOP-LINK-UNRECORDED" to="packages/mcp/test/link-unrecorded.test.ts" toKind="test" toTitle="rqml_link beside rqml link --json, for each kind of address" status="draft" createdBy="rqml"/>
     <edge id="E-IMPL-CLI-REFRESH-SEVERAL" type="implements" from="packages/cli/src/commands/link.ts#runRefresh" fromKind="code" fromTitle="rqml link --refresh gives every edge named to the library in one call" to="REQ-CLI-REFRESH-SEVERAL" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CLI-REFRESH-SEVERAL" type="verifiedBy" from="REQ-CLI-REFRESH-SEVERAL" to="packages/cli/test/link-unrecorded.test.ts" toKind="test" toTitle="rqml link --refresh with several edges: all or none, and no argument passed over" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CLI-SPEC-NAMED-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CLI-SPEC-NAMED" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CLI-SPEC-NAMED-CLI-SAFE-INVOCATION" type="refines" from="REQ-CLI-SPEC-NAMED" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-SPEC-NAMED-CORE-SPEC-DISCOVERY" type="dependsOn" from="REQ-CLI-SPEC-NAMED" to="REQ-CORE-SPEC-DISCOVERY" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CLI-ARGUMENTS-PLACED-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CLI-ARGUMENTS-PLACED" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CLI-ARGUMENTS-PLACED-CLI-SAFE-INVOCATION" type="refines" from="REQ-CLI-ARGUMENTS-PLACED" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-ARGUMENTS-PLACED-CLI-EXIT-CODES" type="dependsOn" from="REQ-CLI-ARGUMENTS-PLACED" to="REQ-CLI-EXIT-CODES" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-SPEC-NAMED-READER" type="implements" from="packages/cli/src/runtime.ts#parseArgs" fromKind="code" fromTitle="an option that takes no value never takes the word after it" to="REQ-CLI-SPEC-NAMED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-SPEC-NAMED-MIGRATE" type="implements" from="packages/cli/src/commands/migrate.ts#runMigrate" fromKind="code" fromTitle="the plain argument of rqml migrate is the spec file it rewrites" to="REQ-CLI-SPEC-NAMED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-SPEC-NAMED-MATRIX" type="implements" from="packages/cli/src/commands/matrix.ts#runMatrix" fromKind="code" fromTitle="the plain argument of rqml matrix is the spec file it reports on" to="REQ-CLI-SPEC-NAMED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-SPEC-NAMED" type="verifiedBy" from="REQ-CLI-SPEC-NAMED" to="packages/cli/test/arguments.test.ts" toKind="test" toTitle="each command with a spec path, alone and after each option without a value, through the real program" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-ARGUMENTS-PLACED-READER" type="implements" from="packages/cli/src/runtime.ts#parseArgs" fromKind="code" fromTitle="the shared reader places every word against what the command takes, or refuses" to="REQ-CLI-ARGUMENTS-PLACED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-ARGUMENTS-PLACED-DECLARATIONS" type="implements" from="packages/cli/src/arguments.ts" fromKind="code" fromTitle="what each command takes, by the name of the command" to="REQ-CLI-ARGUMENTS-PLACED" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-ARGUMENTS-PLACED-REFRESH" type="implements" from="packages/cli/src/commands/link.ts#refreshRequest" fromKind="code" fromTitle="the refresh refuses a value that is missing and a one-dash word" to="REQ-CLI-ARGUMENTS-PLACED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-ARGUMENTS-PLACED" type="verifiedBy" from="REQ-CLI-ARGUMENTS-PLACED" to="packages/cli/test/arguments.test.ts" toKind="test" toTitle="every command refuses what it cannot place and then changes no file, through the real program" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-ARGUMENTS-PLACED-READER" type="verifiedBy" from="REQ-CLI-ARGUMENTS-PLACED" to="packages/cli/test/runtime.test.ts" toKind="test" toTitle="the reader: each kind of refusal, and each form it places" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-ARGUMENTS-PLACED-SHOWN" type="verifiedBy" from="REQ-CLI-ARGUMENTS-PLACED" to="packages/cli/test/shown-forms.test.ts" toKind="test" toTitle="every invocation the documentation shows is placed, and each usage names the options of its declaration" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-SAFE-READER" type="implements" from="packages/cli/src/runtime.ts#parseArgs" fromKind="code" fromTitle="every command refuses an option it does not take before it writes" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-SAFE-INVOCATION-EVERY-COMMAND" type="verifiedBy" from="REQ-CLI-SAFE-INVOCATION" to="packages/cli/test/arguments.test.ts" toKind="test" toTitle="every command with an option no command takes: usage status and no file changed" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-ARGUMENTS-PLACED-WORKSPACE" type="implements" from="packages/cli/src/runtime.ts#workspaceTogether" fromKind="code" fromTitle="--workspace is refused with a spec path, and --ignore without --workspace" to="REQ-CLI-ARGUMENTS-PLACED" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->

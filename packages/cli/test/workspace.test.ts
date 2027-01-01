@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runCheck } from "../src/commands/check.js";
+import { CHECK_ARGUMENTS, runCheck } from "../src/commands/check.js";
 import { runStatus } from "../src/commands/status.js";
 import { EXIT, parseArgs } from "../src/runtime.js";
 import { runWorkspace } from "../src/workspace.js";
@@ -113,7 +113,10 @@ describe("workspace fan-out (REQ-WORKSPACE-FANOUT)", () => {
   it("turns a per-unit runner throw into a failing unit, not an abort", async () => {
     writeFileSync(aSpec(), cleanSpec("WSA"));
     writeFileSync(bSpec(), cleanSpec("WSB"));
-    const args = parseArgs(["--workspace", "--base-dir", repo, "--json"]);
+    const args = parseArgs(
+      ["--workspace", "--base-dir", repo, "--json"],
+      CHECK_ARGUMENTS,
+    );
     const cap = captureStdout();
     const code = await runWorkspace("check", args, (specPath) => {
       if (specPath === bSpec()) throw new Error("boom");

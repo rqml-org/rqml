@@ -5,7 +5,24 @@ import {
   parse,
   projectOutline,
 } from "@rqml/core";
-import { EXIT, flagString, parseArgs, readSpec } from "../runtime.js";
+import {
+  type CommandArguments,
+  EXIT,
+  flagString,
+  parseArgs,
+  readSpec,
+} from "../runtime.js";
+
+/** What `rqml overview` takes (ADR-0033, point 9). */
+export const OVERVIEW_ARGUMENTS: CommandArguments = {
+  command: "overview",
+  usage:
+    "usage: rqml overview [path] [--section <titles>] [--id <ids>] [--json] [--spec <path>] [--base-dir <dir>]",
+  values: ["spec", "base-dir", "section", "id"],
+  lists: ["section", "id"],
+  switches: ["json"],
+  plain: ["[path]"],
+};
 
 /**
  * `rqml overview` — a readable projection of the spec (REQ-LOOP-OVERVIEW): the
@@ -23,7 +40,7 @@ function list(value: string | undefined): string[] | undefined {
 }
 
 export async function runOverview(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
+  const args = parseArgs(rest, OVERVIEW_ARGUMENTS);
   const { path, xml } = readSpec(args);
   const parsed = parse(xml);
   if (!parsed.ok) {

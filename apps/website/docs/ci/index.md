@@ -802,9 +802,10 @@ rqml check --workspace --ignore examples,fixtures   # skip directories by name
 
 Three things to know before you put that in a workflow:
 
-- **`--workspace` takes no argument.** `rqml check --workspace .` parses `.` as
-  the flag's *value*, silently disables workspace mode, and checks one spec. Set
-  the root with `--base-dir` instead. A real workspace run always ends with a
+- **`--workspace` takes no argument.** Set the root with `--base-dir` instead.
+  Since `@rqml/cli` 0.14.0 `rqml check --workspace .` is refused with exit `64`;
+  before it, `.` was read as the flag's *value*, which silently disabled
+  workspace mode and checked one spec. A real workspace run always ends with a
   `workspace check: N spec(s)` line — `✓` when it passed, `✗` with a failing or
   ambiguous count when it did not — or, under `--json`, a top-level `units` array.
   If neither is there, it did not happen.
@@ -873,7 +874,7 @@ lists every code link if you need to look one up.
 | `premature-implementation`, `strict` only | An `implements` edge points at a requirement that is not approved | Approve the requirement (`rqml approve <id>`) or stop implementing it |
 | `unimplemented-requirement`, `strict` only | A requirement with no `implements` edge. It blocks only when the requirement's `status="approved"` — but the printed rule is identical either way | Check the requirement's status (or the `unimplementedApprovedRequirements` array in `--json`) before deciding it is noise. Approved: implement and link it, or move it back to `draft`. Not approved: nothing to do |
 | `✗ ambiguous spec directory`, exit `2` | Workspace mode found a directory with several `*.rqml` files and no `requirements.rqml` | Rename one to `requirements.rqml`, or `--ignore` that directory by base name |
-| exit `64` | You invoked the command wrong | A workflow bug, not a spec problem. Note that a *bad flag value* fails loudly like this, but an **unknown flag name is silently ignored** — `--strictnes strict` runs at the declared level, or `standard`, and can exit 0 |
+| exit `64` | You invoked the command wrong | A workflow bug, not a spec problem. The error stream says what is wrong; for an argument the command cannot place it names the argument and shows the usage of the command. Since `@rqml/cli` 0.14.0 this covers every argument the command cannot place: an unknown flag name (`--strictnes strict`), a flag given twice, a flag without its value or with an empty one (`--base-dir "$UNSET"`), a path too many. Before it, an **unknown flag name was silently ignored** — `--strictnes strict` ran at the declared level, or `standard`, and could exit 0 — so pin 0.14.0 or later |
 
 Two habits make this table rarely necessary. First, never hand-edit
 `.rqml/baseline.json`, and never delete it to make CI green — since 0.13.0 that

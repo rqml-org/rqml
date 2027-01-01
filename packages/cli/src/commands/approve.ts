@@ -2,13 +2,27 @@ import { writeFileSync } from "node:fs";
 import { setStatus } from "@rqml/core";
 import { printDiagnostics } from "../report.js";
 import {
+  type CommandArguments,
   EXIT,
-  UsageError,
   flagString,
   parseArgs,
   readSpec,
   specArgs,
 } from "../runtime.js";
+
+/**
+ * What `rqml approve` takes (ADR-0033, point 9): one identifier. A second one
+ * is refused. It used to be passed over, with the first approved and the exit
+ * status 0, and a mistyped `--status` approved as well.
+ */
+export const APPROVE_ARGUMENTS: CommandArguments = {
+  command: "approve",
+  usage:
+    "usage: rqml approve <id> [--status <status>] [--json] [--spec <path>] [--base-dir <dir>]",
+  values: ["spec", "base-dir", "status"],
+  switches: ["json"],
+  plain: ["<id>"],
+};
 
 /**
  * `rqml approve <id>` — transition a requirement's lifecycle status
@@ -20,11 +34,8 @@ import {
  * like `rqml link` (REQ-MCP-READONLY).
  */
 export async function runApprove(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
-  const id = args.positionals[0];
-  if (id === undefined) {
-    throw new UsageError("usage: rqml approve <id> [--status approved] [--spec <path>]");
-  }
+  const args = parseArgs(rest, APPROVE_ARGUMENTS);
+  const id = args.positionals[0] as string;
   const { path, xml } = readSpec(specArgs(args));
   const status = flagString(args, "status") ?? "approved";
 

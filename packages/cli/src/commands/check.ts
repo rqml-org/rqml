@@ -2,8 +2,28 @@ import { readFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { resolveStrictness } from "@rqml/core";
 import { formatDiagnostic } from "../report.js";
-import { type Args, EXIT, isWorkspace, parseArgs, resolveSpecPath } from "../runtime.js";
+import {
+  type Args,
+  type CommandArguments,
+  EXIT,
+  flagOn,
+  parseArgs,
+  resolveSpecPath,
+  workspaceTogether,
+} from "../runtime.js";
 import { type SpecRunResult, runWorkspace } from "../workspace.js";
+
+/** What `rqml check` takes (ADR-0033, point 9). */
+export const CHECK_ARGUMENTS: CommandArguments = {
+  command: "check",
+  usage: `usage: rqml check [path] [--strictness <level>] [--json] [--spec <path>] [--base-dir <dir>]
+       rqml check --workspace [--ignore <names>] [--strictness <level>] [--json] [--base-dir <dir>]`,
+  values: ["spec", "base-dir", "ignore", "strictness"],
+  lists: ["ignore"],
+  switches: ["json", "workspace"],
+  plain: ["[path]"],
+  together: workspaceTogether,
+};
 
 /**
  * Run the gate against one already-resolved spec, returning its verdict, JSON
@@ -60,8 +80,8 @@ async function checkOne(path: string, args: Args): Promise<SpecRunResult> {
  * returns one aggregated exit code (REQ-WORKSPACE-FANOUT).
  */
 export async function runCheck(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
-  if (isWorkspace(args)) return runWorkspace("check", args, checkOne);
+  const args = parseArgs(rest, CHECK_ARGUMENTS);
+  if (flagOn(args, "workspace")) return runWorkspace("check", args, checkOne);
 
   const path = resolveSpecPath(args);
   // Code links and the drift baseline resolve against the spec's own directory

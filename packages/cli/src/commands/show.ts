@@ -1,5 +1,20 @@
 import { extractArtifact, parse, sliceToMarkdown } from "@rqml/core";
-import { EXIT, UsageError, parseArgs, readSpec, specArgs } from "../runtime.js";
+import {
+  type CommandArguments,
+  EXIT,
+  parseArgs,
+  readSpec,
+  specArgs,
+} from "../runtime.js";
+
+/** What `rqml show` takes (ADR-0033, point 9). */
+export const SHOW_ARGUMENTS: CommandArguments = {
+  command: "show",
+  usage: "usage: rqml show <id> [--json] [--spec <path>] [--base-dir <dir>]",
+  values: ["spec", "base-dir"],
+  switches: ["json"],
+  plain: ["<id>"],
+};
 
 /**
  * `rqml show` — extract one artifact with its statement, acceptance criteria,
@@ -7,11 +22,8 @@ import { EXIT, UsageError, parseArgs, readSpec, specArgs } from "../runtime.js";
  * spec instead of the whole document.
  */
 export async function runShow(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
-  const id = args.positionals[0];
-  if (id === undefined) {
-    throw new UsageError("usage: rqml show <id> [--json] [--spec <path>]");
-  }
+  const args = parseArgs(rest, SHOW_ARGUMENTS);
+  const id = args.positionals[0] as string;
   const { path, xml } = readSpec(specArgs(args));
   const parsed = parse(xml);
   if (!parsed.ok) {

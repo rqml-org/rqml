@@ -450,12 +450,12 @@ describe("rqml link --refresh takes several edges (REQ-CLI-REFRESH-SEVERAL)", ()
     expect(plain.out).toBe(
       "✓ baseline refreshed for E-IMPL-A (src/a.ts)\n✓ baseline refreshed for E-IMPL-B (src/b.ts)\n",
     );
-    // --json twice, each with a word after it: both words are edges.
+    // --json before the edges, each word after it an edge.
     writeFileSync(store, partial);
-    const twice = await link("--refresh", "--json", "E-IMPL-A", "--json", "E-IMPL-B");
-    expect(twice.code).toBe(EXIT.OK);
+    const first = await link("--refresh", "--json", "E-IMPL-A", "E-IMPL-B");
+    expect(first.code).toBe(EXIT.OK);
     expect(
-      (JSON.parse(twice.out) as { baselines: { edgeId: string }[] }).baselines.map(
+      (JSON.parse(first.out) as { baselines: { edgeId: string }[] }).baselines.map(
         (one) => one.edgeId,
       ),
     ).toEqual(["E-IMPL-A", "E-IMPL-B"]);
@@ -464,6 +464,17 @@ describe("rqml link --refresh takes several edges (REQ-CLI-REFRESH-SEVERAL)", ()
       "E-IMPL-B",
       "E-IMPL-C",
     ]);
+    // --json twice is refused, as an option given more than once is by every
+    // command (REQ-CLI-ARGUMENTS-PLACED, ADR-0034): the last of the two won
+    // without a word. Nothing is recorded.
+    writeFileSync(store, partial);
+    await expect(
+      link("--refresh", "--json", "E-IMPL-A", "--json", "E-IMPL-B"),
+    ).rejects.toThrow(/link is given --json more than once/);
+    await expect(
+      link("--refresh", "E-IMPL-A", "E-IMPL-B", "--json", "--json=false"),
+    ).rejects.toThrow(UsageError);
+    expect(storeText()).toBe(partial);
   });
 
   it("reads the edges in the order they were typed", async () => {
@@ -518,14 +529,17 @@ describe("rqml link --refresh takes several edges (REQ-CLI-REFRESH-SEVERAL)", ()
     const refused: [string[], RegExp][] = [
       [
         ["--refresh", "E-IMPL-A", "--spec", "requirements.rqml", "--spec", "other.rqml"],
-        /--spec is given twice/,
+        /link is given --spec more than once/,
       ],
       [
         ["--refresh", "E-IMPL-A", "--spec=a.rqml", "--spec=b.rqml"],
-        /--spec is given twice/,
+        /link is given --spec more than once/,
       ],
       // The helper of these tests gives --base-dir itself, so this is the second.
-      [["--refresh", "E-IMPL-A", "--base-dir", dir], /--base-dir is given twice/],
+      [
+        ["--refresh", "E-IMPL-A", "--base-dir", dir],
+        /link is given --base-dir more than once/,
+      ],
       [["--refresh", "E-IMPL-A", "--json=E-IMPL-B"], /--json takes no value/],
     ];
     for (const [form, message] of refused) {

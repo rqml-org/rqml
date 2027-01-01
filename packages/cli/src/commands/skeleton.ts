@@ -1,5 +1,34 @@
 import { SKELETON_KINDS, type SkeletonKind, skeleton, skeletonSection } from "@rqml/core";
-import { EXIT, UsageError, flagString, parseArgs } from "../runtime.js";
+import {
+  type CommandArguments,
+  EXIT,
+  UsageError,
+  flagOn,
+  flagString,
+  parseArgs,
+  refusal,
+} from "../runtime.js";
+
+/** What `rqml skeleton` takes (ADR-0033, point 9). */
+export const SKELETON_ARGUMENTS: CommandArguments = {
+  command: "skeleton",
+  usage: `usage: rqml skeleton <kind> [--id <id>] [--json]
+       rqml skeleton --list`,
+  values: ["id"],
+  switches: ["json", "list"],
+  plain: ["[kind]"],
+  // The list names every kind, as text. A kind, an identifier or --json beside
+  // it was passed over without a word (ADR-0033, point 7; ADR-0034).
+  together: (args) => {
+    if (!flagOn(args, "list")) return undefined;
+    const kind = args.positionals[0];
+    if (kind !== undefined) return `does not take the kind "${kind}" with --list`;
+    if (args.flags.has("id")) return "does not take --id with --list";
+    if (args.json)
+      return "does not take --json with --list, which prints the kinds as text";
+    return undefined;
+  },
+};
 
 /**
  * Kinds grouped by the section they belong under, in the order the schema
@@ -28,10 +57,10 @@ function formatKinds(): string {
  * kind and where its snippet belongs (REQ-LOOP-SKELETON-COVERAGE).
  */
 export async function runSkeleton(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
+  const args = parseArgs(rest, SKELETON_ARGUMENTS);
   const kind = args.positionals[0];
 
-  if (args.flags.get("list") === true || args.flags.get("list") === "true") {
+  if (flagOn(args, "list")) {
     process.stdout.write(
       `Snippet kinds, by the section they belong under:\n${formatKinds()}\n`,
     );
@@ -39,9 +68,11 @@ export async function runSkeleton(rest: string[]): Promise<number> {
   }
 
   if (kind === undefined || !(SKELETON_KINDS as readonly string[]).includes(kind)) {
-    const what = kind === undefined ? "" : `unknown kind "${kind}"\n`;
+    // The kinds follow the usage: twenty of them do not fit on its line.
+    const what =
+      kind === undefined ? "needs <kind>" : `is given an unknown kind "${kind}"`;
     throw new UsageError(
-      `${what}usage: rqml skeleton <kind> [--id <id>]\n${formatKinds()}`,
+      `${refusal(SKELETON_ARGUMENTS, what).message}\n${formatKinds()}`,
     );
   }
 

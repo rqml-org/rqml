@@ -1,16 +1,28 @@
 import { declaredIdIndex, impactOf, parse } from "@rqml/core";
-import { EXIT, UsageError, parseArgs, readSpec, specArgs } from "../runtime.js";
+import {
+  type CommandArguments,
+  EXIT,
+  parseArgs,
+  readSpec,
+  specArgs,
+} from "../runtime.js";
+
+/** What `rqml impact` takes (ADR-0033, point 9). */
+export const IMPACT_ARGUMENTS: CommandArguments = {
+  command: "impact",
+  usage: "usage: rqml impact <id> [--json] [--spec <path>] [--base-dir <dir>]",
+  values: ["spec", "base-dir"],
+  switches: ["json"],
+  plain: ["<id>"],
+};
 
 /**
  * `rqml impact` — what is affected if this artifact changes? Transitive,
  * bidirectional trace-graph traversal (REQ-LOOP-IMPACT, SCN-IMPACT).
  */
 export async function runImpact(rest: string[]): Promise<number> {
-  const args = parseArgs(rest);
-  const id = args.positionals[0];
-  if (id === undefined) {
-    throw new UsageError("usage: rqml impact <id> [--json] [--spec <path>]");
-  }
+  const args = parseArgs(rest, IMPACT_ARGUMENTS);
+  const id = args.positionals[0] as string;
   const { path, xml } = readSpec(specArgs(args));
   const parsed = parse(xml);
   if (!parsed.ok) {
