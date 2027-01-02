@@ -7,7 +7,12 @@ import {
   schemaNamespace,
   schemaUrl,
 } from "@rqml/schema";
-import { type CommandArguments, EXIT, type Strictness, parseArgs } from "../runtime.js";
+import {
+  type CommandArguments,
+  EXIT,
+  type Strictness,
+  argumentsFor,
+} from "../runtime.js";
 
 /** What `rqml init` takes (ADR-0033, point 9). */
 export const INIT_ARGUMENTS: CommandArguments = {
@@ -109,7 +114,7 @@ export function applyAgentsTemplate(existing: string | null): {
 
 /** `rqml init` — scaffold a starter spec and merge the RQML block into AGENTS.md. */
 export async function runInit(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, INIT_ARGUMENTS);
+  const args = argumentsFor(rest, INIT_ARGUMENTS);
   const specPath = resolve(args.baseDir, args.positionals[0] ?? "requirements.rqml");
   const agentsPath = resolve(args.baseDir, "AGENTS.md");
   let wrote = false;

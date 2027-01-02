@@ -4,10 +4,11 @@ import { printDiagnostics } from "../report.js";
 import {
   type CommandArguments,
   EXIT,
+  argumentsFor,
   flagString,
-  parseArgs,
   readSpec,
   specArgs,
+  statusNamed,
 } from "../runtime.js";
 
 /**
@@ -22,6 +23,10 @@ export const APPROVE_ARGUMENTS: CommandArguments = {
   values: ["spec", "base-dir", "status"],
   switches: ["json"],
   plain: ["<id>"],
+  // A status that is none of the library's list is refused from the words
+  // alone (ADR-0035, point 14). The library refused it after the spec was
+  // read, with another exit status.
+  together: statusNamed,
 };
 
 /**
@@ -34,7 +39,7 @@ export const APPROVE_ARGUMENTS: CommandArguments = {
  * like `rqml link` (REQ-MCP-READONLY).
  */
 export async function runApprove(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, APPROVE_ARGUMENTS);
+  const args = argumentsFor(rest, APPROVE_ARGUMENTS);
   const id = args.positionals[0] as string;
   const { path, xml } = readSpec(specArgs(args));
   const status = flagString(args, "status") ?? "approved";

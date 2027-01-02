@@ -6,8 +6,8 @@ import {
   type Args,
   type CommandArguments,
   EXIT,
+  argumentsFor,
   flagOn,
-  parseArgs,
   resolveSpecPath,
   workspaceTogether,
 } from "../runtime.js";
@@ -80,7 +80,7 @@ async function checkOne(path: string, args: Args): Promise<SpecRunResult> {
  * returns one aggregated exit code (REQ-WORKSPACE-FANOUT).
  */
 export async function runCheck(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, CHECK_ARGUMENTS);
+  const args = argumentsFor(rest, CHECK_ARGUMENTS);
   if (flagOn(args, "workspace")) return runWorkspace("check", args, checkOne);
 
   const path = resolveSpecPath(args);

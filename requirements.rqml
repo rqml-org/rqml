@@ -3152,6 +3152,83 @@
           </criterion>
         </acceptance>
       </req>
+      <req id="REQ-CLI-BASE-DIRECTORY" type="IR" title="A command starts from the base directory it was given" status="approved" priority="must" appliesTo="cli">
+        <statement>
+          Where an invocation names a base directory with --base-dir, rqml
+          SHALL start from that directory and from no other: the search
+          for the spec starts there, a spec path and a path given to rqml
+          link are read from there, and a run over every spec covers the
+          specs in that directory and in its subdirectories. Where the
+          name given is not the name of a directory that can be read, or
+          leads to one directory as the operating system reads it and to
+          another by its text, rqml SHALL refuse the invocation: it SHALL
+          exit with the usage status and name the directory, and SHALL
+          then write no file and report no result.
+        </statement>
+        <rationale>
+          Tried on the released build (cli 0.14.0), in a project whose
+          spec passes. rqml check --base-dir nothere, where nothing of
+          that name is, prints that the spec of the working directory
+          passes and exits with 0. The search for a spec takes a name
+          that names nothing for a file that is about to be made, and
+          starts from the directory it would lie in. That is right for
+          the question which spec governs a new file, and wrong for a
+          directory that an invocation names. validate, status, lint,
+          overview, matrix, show, impact, gate, migrate and link
+          --refresh do the same, and the commands that write, write:
+          rqml approve REQ-A --base-dir nothere approves REQ-A in the
+          spec of the working directory, rqml link writes a link into
+          it, and rqml link --refresh records a baseline again. The same
+          happens where the name is that of a file or of a symbolic link
+          that leads nowhere, and where it is that of a directory that
+          cannot be read: a spec in that directory on which the check
+          fails is passed over for the spec of its parent directory,
+          which passes. In a repository of several units, each with its
+          spec in its own subdirectory (REQ-CORE-SPEC-DISCOVERY), a build
+          step that names the directory of a unit with one letter wrong
+          gets a pass for the spec of the parent directory, and the spec
+          of the unit is never read. Only a run with --workspace refuses
+          such a name today, and rqml init ends on an error of the
+          runtime.
+        </rationale>
+        <acceptance>
+          <criterion id="CRIT-CLI-BASE-DIR-NOT-THERE">
+            <given>A project whose spec passes rqml check, and a name that names nothing in its directory</given>
+            <when>rqml check is run with --base-dir and that name, with that name followed by two further directory names, and with that name together with the path of the spec</when>
+            <then>Each run exits with the usage status, names the directory, and prints no verdict.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-BASE-DIR-UNIT">
+            <given>A directory with a spec that passes rqml check, and a subdirectory with a spec of its own on which rqml check fails</given>
+            <when>rqml check is run in the directory with --base-dir and the name of the subdirectory, and with that name with one letter changed</when>
+            <then>The first run reports on the spec of the subdirectory and fails. The second exits with the usage status, names the directory, and prints no verdict.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-BASE-DIR-EVERY-COMMAND">
+            <given>A project whose spec every command can read, which holds a file and a symbolic link that leads nowhere</given>
+            <when>Each command that takes --base-dir is run with it, once with a name that names nothing, once with the name of the file, and once with the name of the link</when>
+            <then>Each run exits with the usage status and names the directory, and no file of the project is changed or created.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-BASE-DIR-NO-WRITE">
+            <given>A project with a draft requirement, a source file, and a link to code whose baseline is recorded</given>
+            <when>rqml approve, rqml link, rqml link --refresh, rqml migrate and rqml init are each run as they would do their work, with --base-dir and a name that names nothing</when>
+            <then>Each run exits with the usage status and names the directory, the spec file and the baseline store are byte-identical, and nothing is created with that name.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-BASE-DIR-UNREADABLE">
+            <given>A directory with a spec that passes rqml check, and a subdirectory that cannot be read and holds a spec on which rqml check fails</given>
+            <when>rqml check is run in the directory with --base-dir and the name of the subdirectory</when>
+            <then>The run exits with the usage status, names the directory, and prints no verdict.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-BASE-DIR-FOUND-AS-BEFORE">
+            <given>A project whose spec lies in a directory, a subdirectory of it that holds no spec, and a symbolic link to that subdirectory</given>
+            <when>rqml check is run with --base-dir and the name of the subdirectory, and with the name of the link</when>
+            <then>Each run reports on the spec of the project, as the same command does when it is run in the subdirectory.</then>
+          </criterion>
+          <criterion id="CRIT-CLI-BASE-DIR-AS-READ">
+            <given>A project whose spec passes rqml check, in which one name names nothing, and a symbolic link to a directory in another place whose parent directory holds a spec on which rqml check fails, on a system that follows a link before it takes the ".." after it</given>
+            <when>rqml check is run with --base-dir and the name that names nothing followed by "..", and with the name of the link followed by ".."</when>
+            <then>Each run exits with the usage status, names the directory as it was typed, and prints no verdict.</then>
+          </criterion>
+        </acceptance>
+      </req>
     </reqPackage>
 
     <reqPackage id="PKG-MCP" title="MCP server (rqml-mcp)" ownerRef="STK-TOOLBUILDERS">
@@ -4343,6 +4420,17 @@
     <edge id="E-IMPL-CLI-SAFE-READER" type="implements" from="packages/cli/src/runtime.ts#parseArgs" fromKind="code" fromTitle="every command refuses an option it does not take before it writes" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
     <edge id="E-VER-CLI-SAFE-INVOCATION-EVERY-COMMAND" type="verifiedBy" from="REQ-CLI-SAFE-INVOCATION" to="packages/cli/test/arguments.test.ts" toKind="test" toTitle="every command with an option no command takes: usage status and no file changed" status="draft" createdBy="rqml"/>
     <edge id="E-IMPL-CLI-ARGUMENTS-PLACED-WORKSPACE" type="implements" from="packages/cli/src/runtime.ts#workspaceTogether" fromKind="code" fromTitle="--workspace is refused with a spec path, and --ignore without --workspace" to="REQ-CLI-ARGUMENTS-PLACED" status="draft" createdBy="rqml"/>
+    <edge id="E-SAT-CLI-BASE-DIRECTORY-GOAL-ENFORCEMENT" type="satisfies" from="REQ-CLI-BASE-DIRECTORY" to="GOAL-ENFORCEMENT" status="draft" createdBy="rqml"/>
+    <edge id="E-REF-CLI-BASE-DIRECTORY-CLI-SAFE-INVOCATION" type="refines" from="REQ-CLI-BASE-DIRECTORY" to="REQ-CLI-SAFE-INVOCATION" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-BASE-DIRECTORY-CORE-SPEC-DISCOVERY" type="dependsOn" from="REQ-CLI-BASE-DIRECTORY" to="REQ-CORE-SPEC-DISCOVERY" status="draft" createdBy="rqml"/>
+    <edge id="E-DEP-CLI-BASE-DIRECTORY-CLI-EXIT-CODES" type="dependsOn" from="REQ-CLI-BASE-DIRECTORY" to="REQ-CLI-EXIT-CODES" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-BASE-DIRECTORY" type="implements" from="packages/cli/src/runtime.ts#argumentsFor" fromKind="code" fromTitle="every command takes its arguments where the base directory is judged" to="REQ-CLI-BASE-DIRECTORY" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-BASE-DIRECTORY-JUDGED" type="implements" from="packages/cli/src/runtime.ts#baseDirectoryJudged" fromKind="code" fromTitle="a base directory that is named and is no directory that can be read is refused" to="REQ-CLI-BASE-DIRECTORY" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-BASE-DIRECTORY-REFRESH" type="implements" from="packages/cli/src/commands/link.ts#runLink" fromKind="code" fromTitle="the refresh of a link passes its arguments through the same judgement" to="REQ-CLI-BASE-DIRECTORY" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-BASE-DIRECTORY" type="verifiedBy" from="REQ-CLI-BASE-DIRECTORY" to="packages/cli/test/base-directory.test.ts" toKind="test" toTitle="every command with a base directory that is none, through the built program" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-BASE-DIRECTORY-JUDGED" type="verifiedBy" from="REQ-CLI-BASE-DIRECTORY" to="packages/cli/test/runtime.test.ts" toKind="test" toTitle="the judgement of the base directory, case by case" status="draft" createdBy="rqml"/>
+    <edge id="E-IMPL-CLI-ARGUMENTS-PLACED-STATUS" type="implements" from="packages/cli/src/runtime.ts#statusNamed" fromKind="code" fromTitle="a status that is none of the library's list is refused from the words alone" to="REQ-CLI-ARGUMENTS-PLACED" status="draft" createdBy="rqml"/>
+    <edge id="E-VER-CLI-ARGUMENTS-PLACED-STATUS" type="verifiedBy" from="REQ-CLI-ARGUMENTS-PLACED" to="packages/cli/test/base-directory.test.ts" toKind="test" toTitle="a status that is none, and a spec that is not found, through the built program" status="draft" createdBy="rqml"/>
   </trace>
 
   <!-- ============================================================= -->

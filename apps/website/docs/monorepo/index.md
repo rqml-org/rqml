@@ -114,7 +114,9 @@ worth understanding as an end user:
 
 **Resolution is automatic.** Run `rqml` commands from anywhere inside a unit — the
 CLI walks up to the governing spec for you. Override it with an explicit spec path,
-`--spec <path>`, or `--base-dir <dir>` (which sets where discovery starts).
+`--spec <path>`, or `--base-dir <dir>` (which sets where discovery starts, and
+has to name a directory that is there: since `@rqml/cli` 0.15.0 any other name
+is refused with exit `64`).
 
 **Check the whole repository at once.** Workspace mode runs `validate`, `status`,
 and `check` across **every** spec beneath the base directory and returns a single

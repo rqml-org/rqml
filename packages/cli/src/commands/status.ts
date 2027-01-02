@@ -5,8 +5,8 @@ import {
   type CommandArguments,
   EXIT,
   adrDirFor,
+  argumentsFor,
   flagOn,
-  parseArgs,
   resolveSpecPath,
   workspaceTogether,
 } from "../runtime.js";
@@ -85,7 +85,7 @@ function statusOne(path: string, _args: Args): SpecRunResult {
  * ambiguous directories are noted but do not fail an informational command.
  */
 export async function runStatus(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, STATUS_ARGUMENTS);
+  const args = argumentsFor(rest, STATUS_ARGUMENTS);
   if (flagOn(args, "workspace")) {
     return runWorkspace("status", args, statusOne, { ambiguityBlocks: false });
   }

@@ -5,8 +5,8 @@ import {
   type Args,
   type CommandArguments,
   EXIT,
+  argumentsFor,
   flagOn,
-  parseArgs,
   resolveSpecPath,
   workspaceTogether,
 } from "../runtime.js";
@@ -56,7 +56,7 @@ async function validateOne(path: string, _args: Args): Promise<SpecRunResult> {
  * `--workspace` / `--all` validates every unit spec beneath the base directory.
  */
 export async function runValidate(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, VALIDATE_ARGUMENTS);
+  const args = argumentsFor(rest, VALIDATE_ARGUMENTS);
   if (flagOn(args, "workspace")) {
     return runWorkspace("validate", args, validateOne);
   }

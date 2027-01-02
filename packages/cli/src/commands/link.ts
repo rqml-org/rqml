@@ -8,12 +8,14 @@ import {
   type CommandArguments,
   EXIT,
   UsageError,
+  argumentsFor,
+  baseDirectoryJudged,
   flagOn,
   flagString,
-  parseArgs,
   refusal,
   resolveSpecPath,
   specArgs,
+  statusNamed,
 } from "../runtime.js";
 
 const USAGE = `usage: rqml link <from> <to> [--type <traceType>] [--id <edge-id>] [--kind <k>] [--title <t>]
@@ -65,7 +67,10 @@ export const LINK_ARGUMENTS: CommandArguments = {
     ) {
       return `is given --confidence "${confidence}", which is no number from 0 to 1 written as a decimal`;
     }
-    if (!flagOn(args, "update")) return undefined;
+    // With --update a status is refused as an option that a repoint does not
+    // read. Without it, a status that is none is refused here (ADR-0035,
+    // point 14); the library refused it with another exit status.
+    if (!flagOn(args, "update")) return statusNamed(args);
     if (type !== undefined && type !== "implements" && type !== "verifiedBy") {
       return `does not take --type ${type} with --update, which maintains implements and verifiedBy links only`;
     }
@@ -116,11 +121,14 @@ function looksExternal(value: string): boolean {
  */
 export async function runLink(rest: string[]): Promise<number> {
   if (isRefresh(rest)) {
+    // The refresh reads its arguments itself (ADR-0032), so it reads no file
+    // either. Its base directory is judged here, as that of every command is
+    // (ADR-0035, point 1).
     const request = refreshRequest(rest);
-    return runRefresh(request.args, request.edgeIds);
+    return runRefresh(baseDirectoryJudged(request.args), request.edgeIds);
   }
 
-  const args = parseArgs(rest, LINK_ARGUMENTS);
+  const args = argumentsFor(rest, LINK_ARGUMENTS);
   const first = args.positionals[0] as string;
   const second = args.positionals[1] as string;
   const type = flagString(args, "type") ?? "implements";
@@ -325,6 +333,7 @@ export function refreshRequest(rest: readonly string[]): {
     strictness: "standard",
     baseDir: resolve(String(flags.get("base-dir") ?? process.cwd())),
     flags,
+    takes: LINK_ARGUMENTS,
   };
   return { edgeIds, args };
 }

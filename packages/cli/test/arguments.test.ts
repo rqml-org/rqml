@@ -229,7 +229,10 @@ describe("a command works on the spec file it was given (REQ-CLI-SPEC-NAMED)", (
     for (const command of ["migrate", "matrix", "check"]) {
       const ran = run(dir, [command, "other.rqml", "--spec", "requirements.rqml"]);
       expect(ran.status, command).toBe(EXIT.USAGE);
-      expect(ran.err, command).toContain("conflicting spec paths");
+      expect(ran.err, command).toContain(
+        `rqml: ${command} is given two spec paths, "other.rqml" and --spec "requirements.rqml"`,
+      );
+      expect(ran.err, command).toContain(`usage: rqml ${command}`);
       expect(ran.out, command).toBe("");
     }
     expect(files(dir)).toEqual(before);
@@ -247,7 +250,9 @@ describe("a command works on the spec file it was given (REQ-CLI-SPEC-NAMED)", (
     const before = files(dir);
     const help = run(dir, ["migrate", "--", "--help"]);
     expect(help.status).toBe(EXIT.USAGE);
-    expect(help.err).toContain("spec file not found: --help");
+    expect(help.err).toContain(
+      'rqml: migrate is given the spec path "--help", and no file of that name is there',
+    );
     expect(files(dir)).toEqual(before);
   });
 });

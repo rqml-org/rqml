@@ -1,6 +1,15 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import {
+  constants,
+  type BigIntStats,
+  type Stats,
+  accessSync,
+  lstatSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
+  STATUS_VALUES,
   STRICTNESS_LEVELS,
   type StrictnessLevel,
   isStrictnessLevel,
@@ -47,6 +56,12 @@ export interface Args {
    * takes a value, and `true` or `false` for one that takes none.
    */
   flags: Map<string, string | boolean>;
+  /**
+   * What the command takes that these arguments were placed for. What is
+   * refused after the reader can so name the command and show its usage
+   * (ADR-0035, point 12).
+   */
+  takes: CommandArguments;
 }
 
 export class UsageError extends Error {}
@@ -232,10 +247,174 @@ export function parseArgs(rest: readonly string[], takes: CommandArguments): Arg
     strictness,
     baseDir: resolve(String(flags.get("base-dir") ?? process.cwd())),
     flags,
+    takes,
   };
   const wrong = takes.together?.(args);
   if (wrong !== undefined) throw refusal(takes, wrong);
   return args;
+}
+
+/**
+ * The arguments of a run (REQ-CLI-BASE-DIRECTORY; ADR-0035, points 1 and 2):
+ * each word placed by the reader, which reads no file, and then the base
+ * directory judged. Every command takes its arguments from here and not from
+ * the reader, so that none looks for a spec, reads or writes before the
+ * directory it was given is known to be one.
+ */
+export function argumentsFor(rest: readonly string[], takes: CommandArguments): Args {
+  return baseDirectoryJudged(parseArgs(rest, takes));
+}
+
+/**
+ * The arguments as they were given, or a refusal where `--base-dir` names
+ * something that is no directory that can be read (ADR-0035, points 3 to 7).
+ *
+ * The search for a spec takes a path that is not there for a file that is
+ * about to be made, and starts from the directory it would lie in. That is
+ * right for the question which spec governs a new file, and wrong for a
+ * directory that an invocation names: `rqml check --base-dir nothere` passed
+ * on the spec of the working directory, and `rqml approve` and `rqml link`
+ * wrote into it.
+ *
+ * Only a directory that is named is judged. Without `--base-dir` the base
+ * directory is the working directory, and nothing is asked about it.
+ *
+ * The name is judged as it was typed, the way the operating system reads it,
+ * and not by the path the reader made of it: that path has every `..` taken
+ * out by the text alone, so `nothere/..` became the working directory and
+ * passed. A name in which `..` follows a symbolic link is read in two ways,
+ * by the link and by the text, and is refused where the two do not lead to
+ * one directory (ADR-0036, points 1 and 2).
+ */
+export function baseDirectoryJudged(args: Args): Args {
+  const named = flagString(args, "base-dir");
+  if (named === undefined) return args;
+  const wrong = noDirectoryToReadFrom(named) ?? elsewhereByText(named, args.baseDir);
+  if (wrong !== undefined) {
+    throw refusal(args.takes, `is given --base-dir "${named}", ${wrong}`);
+  }
+  return args;
+}
+
+/** What is wrong with a name as a directory to read from, or nothing. */
+function noDirectoryToReadFrom(path: string): string | undefined {
+  let stats: Stats;
+  try {
+    // A symbolic link is followed: a link to a directory is a directory.
+    stats = statSync(path);
+  } catch (err) {
+    return notFound(path, err, "directory");
+  }
+  if (!stats.isDirectory()) return "which is not a directory";
+  try {
+    // To look for a spec the process has to list the directory and to enter
+    // it. Where the operating system cannot say, the directory counts as one
+    // that can be read.
+    accessSync(path, constants.R_OK | constants.X_OK);
+  } catch {
+    return "a directory that cannot be read";
+  }
+  return undefined;
+}
+
+/**
+ * What is wrong where a name that the operating system finds, and the path
+ * that the text of the name gives, are not one directory; or nothing. The
+ * run starts from the path by the text, so the two have to be the same.
+ *
+ * The two are the same where the system gives them one identity. Their real
+ * paths are not compared: a path can be too long for the system to give, and
+ * two spellings of one directory can differ in their letters.
+ */
+function elsewhereByText(named: string, byText: string): string | undefined {
+  let text: BigIntStats;
+  try {
+    text = statSync(byText, { bigint: true });
+  } catch (err) {
+    const code = codeOf(err);
+    // By its text the name leads to nothing, and the system found a directory.
+    if (code === "ENOENT" || code === "ENOTDIR") return ELSEWHERE;
+    // The name is one the system takes and its full path is not: too long,
+    // or through a directory that cannot be entered from where the path starts.
+    return `whose full path the operating system does not take (${code ?? "no code given"})`;
+  }
+  const found = statSync(named, { bigint: true });
+  return found.dev === text.dev && found.ino === text.ino ? undefined : ELSEWHERE;
+}
+
+const ELSEWHERE =
+  'in which ".." after a symbolic link leads elsewhere than the text of the name says';
+
+/**
+ * What is wrong with a name that the operating system does not find.
+ *
+ * A name typed with a slash after it is asked about without the slash, which
+ * makes the system follow a link and look for a directory: so a file and a
+ * link that leads nowhere are still told apart from a name that names nothing.
+ */
+function notFound(path: string, err: unknown, what: "directory" | "file"): string {
+  const code = codeOf(err);
+  // The name may be there: a directory on the way to it may not be entered.
+  if (code === "EACCES" || code === "EPERM") return "which cannot be reached";
+  const bare = path.replace(/(?:[\\/]+\.?)+$/, "");
+  const name = bare === "" ? path : bare;
+  if (name !== path && isThere(name)) return "which is not a directory";
+  return isLink(name)
+    ? "a link that leads nowhere"
+    : `and no ${what} of that name is there`;
+}
+
+/** True where the operating system finds something under the path. */
+function isThere(path: string): boolean {
+  try {
+    statSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True where the path itself is a symbolic link, wherever it leads. */
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/** The code of an error of the file system, where it has one. */
+function codeOf(err: unknown): string | undefined {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
+/**
+ * What is wrong with a `--status`, or nothing (ADR-0035, point 14). The
+ * library has one list of statuses for every element and judges the value
+ * before it reads the document, so the words alone show a value that is none
+ * of them. A status of the list that the element does not take is left to the
+ * library, which alone can say.
+ */
+export function statusNamed(args: Args): string | undefined {
+  const status = flagString(args, "status");
+  return status !== undefined && !(STATUS_VALUES as readonly string[]).includes(status)
+    ? `is given --status "${status}", which is no status (${STATUS_VALUES.join("|")})`
+    : undefined;
+}
+
+/**
+ * What is wrong with a path as a spec file to read, or nothing. The cases are
+ * told apart as those of the base directory are (ADR-0036, point 4).
+ */
+function noSpecFileToRead(path: string): string | undefined {
+  let stats: Stats;
+  try {
+    stats = statSync(path);
+  } catch (err) {
+    return notFound(path, err, "file");
+  }
+  return stats.isDirectory() ? "which is a directory and no .rqml file" : undefined;
 }
 
 /** True where an option that takes no value was given and not set to false. */
@@ -272,38 +451,46 @@ export function specArgs(args: Args): Args {
  * validator's worst failure mode, and indistinguishable from a real pass.
  * A flag that names the document a command operates on must either take
  * effect or be refused; it must never be dropped.
+ *
+ * Where no spec is found the invocation is refused in the form of every other
+ * refusal: the command, what is wrong, then the usage of the command
+ * (ADR-0035, point 11).
  */
 export function resolveSpecPath(args: Args): string {
   const viaFlag = flagString(args, "spec");
   const positional = args.positionals[0];
   if (viaFlag !== undefined && positional !== undefined) {
     // `specArgs` funnels --spec into the positional, so equal values are the
-    // normal path for link/show/impact and are not a conflict.
+    // normal path for link/show/impact and are not a conflict. The two are
+    // compared by their text: two names of one file are refused as different,
+    // and two files never pass for one (ADR-0035, point 13).
     if (resolve(args.baseDir, viaFlag) !== resolve(args.baseDir, positional)) {
-      throw new UsageError(
-        `conflicting spec paths: "${positional}" and --spec "${viaFlag}"; pass one`,
+      throw refusal(
+        args.takes,
+        `is given two spec paths, "${positional}" and --spec "${viaFlag}"`,
       );
     }
   }
   const explicit = positional ?? viaFlag;
   if (explicit !== undefined) {
     const p = resolve(args.baseDir, explicit);
-    if (!existsSync(p)) throw new UsageError(`spec file not found: ${explicit}`);
-    if (statSync(p).isDirectory()) {
-      throw new UsageError(`"${explicit}" is a directory, not an .rqml file`);
+    const wrong = noSpecFileToRead(p);
+    if (wrong !== undefined) {
+      throw refusal(args.takes, `is given the spec path "${explicit}", ${wrong}`);
     }
     return p;
   }
   const found = resolveGoverningSpec(args.baseDir);
   if (found.kind === "resolved") return found.specPath;
   if (found.kind === "ambiguous") {
-    throw new UsageError(
-      `multiple .rqml documents in ${found.dir} and no requirements.rqml ` +
-        `(${found.candidates.join(", ")}); rename one to requirements.rqml or pass a path`,
+    throw refusal(
+      args.takes,
+      `finds no spec: several .rqml documents in ${found.dir} and no requirements.rqml (${found.candidates.join(", ")}); rename one to requirements.rqml or name one`,
     );
   }
-  throw new UsageError(
-    "no .rqml document found in this directory or its parents; pass a path",
+  throw refusal(
+    args.takes,
+    `finds no spec: no .rqml document found in ${args.baseDir} or its parent directories`,
   );
 }
 

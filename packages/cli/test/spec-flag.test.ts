@@ -124,13 +124,13 @@ describe("--spec is honoured, never silently dropped", () => {
 
   it("a positional and a different --spec is refused, not silently ranked", () => {
     const r = run(dir, ["validate", "requirements.rqml", "--spec", "broken.rqml"]);
-    expect(r.out).toContain("conflicting spec paths");
+    expect(r.out).toContain("is given two spec paths");
     expect(r.status).not.toBe(0);
   });
 
   it("--spec naming a missing file is an error, not a fallback to discovery", () => {
     const r = run(dir, ["validate", "--spec", "nope.rqml"]);
-    expect(r.out).toContain("spec file not found");
+    expect(r.out).toContain("no file of that name is there");
     expect(r.out).not.toContain("is valid");
     expect(r.status).not.toBe(0);
   });

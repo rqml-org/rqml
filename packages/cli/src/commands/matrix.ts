@@ -2,8 +2,8 @@ import { type MatrixFilter, buildMatrix, matrixToMarkdown, parse } from "@rqml/c
 import {
   type CommandArguments,
   EXIT,
+  argumentsFor,
   flagString,
-  parseArgs,
   readSpec,
 } from "../runtime.js";
 
@@ -35,7 +35,7 @@ function list(value: string | undefined): string[] | undefined {
 }
 
 export async function runMatrix(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, MATRIX_ARGUMENTS);
+  const args = argumentsFor(rest, MATRIX_ARGUMENTS);
   // The plain argument is the spec file, as the usage shows it
   // (REQ-CLI-SPEC-NAMED). It used to be thrown away before the spec was looked
   // for, so `rqml matrix other.rqml` reported on the spec of the working

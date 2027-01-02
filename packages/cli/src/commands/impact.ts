@@ -2,7 +2,7 @@ import { declaredIdIndex, impactOf, parse } from "@rqml/core";
 import {
   type CommandArguments,
   EXIT,
-  parseArgs,
+  argumentsFor,
   readSpec,
   specArgs,
 } from "../runtime.js";
@@ -21,7 +21,7 @@ export const IMPACT_ARGUMENTS: CommandArguments = {
  * bidirectional trace-graph traversal (REQ-LOOP-IMPACT, SCN-IMPACT).
  */
 export async function runImpact(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, IMPACT_ARGUMENTS);
+  const args = argumentsFor(rest, IMPACT_ARGUMENTS);
   const id = args.positionals[0] as string;
   const { path, xml } = readSpec(specArgs(args));
   const parsed = parse(xml);

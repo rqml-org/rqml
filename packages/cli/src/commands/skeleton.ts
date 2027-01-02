@@ -3,9 +3,9 @@ import {
   type CommandArguments,
   EXIT,
   UsageError,
+  argumentsFor,
   flagOn,
   flagString,
-  parseArgs,
   refusal,
 } from "../runtime.js";
 
@@ -57,7 +57,7 @@ function formatKinds(): string {
  * kind and where its snippet belongs (REQ-LOOP-SKELETON-COVERAGE).
  */
 export async function runSkeleton(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, SKELETON_ARGUMENTS);
+  const args = argumentsFor(rest, SKELETON_ARGUMENTS);
   const kind = args.positionals[0];
 
   if (flagOn(args, "list")) {

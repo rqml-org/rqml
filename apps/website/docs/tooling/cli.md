@@ -60,7 +60,7 @@ drift baseline are covered in the [Migration guide](/docs/migration).
 |------|---------|
 | `--json` | Emit machine-readable JSON, for every command but `init` — for control loops and editor hooks |
 | `--strictness <level>` | `relaxed` · `standard` · `strict` · `certified` — how aggressively `check` gates. Without it, `check` runs at the level the project declares in `AGENTS.md`, or at `standard` when none is declared; `lint` defaults to `standard` |
-| `--base-dir <dir>` | Where spec discovery starts (and the `--workspace` root), and where a spec path and a path given to `link` are read from; code links resolve against the spec's own directory |
+| `--base-dir <dir>` | Where spec discovery starts (and the `--workspace` root), and where a spec path and a path given to `link` are read from; code links resolve against the spec's own directory. It has to name a directory that is there and can be read: any other name is refused with exit `64` |
 | `--workspace`, `--all` | Run `validate` / `status` / `check` across every spec in the repository, with one aggregated exit code (non-zero if any unit fails) — see the [Monorepo guide](/docs/monorepo). The two names are one option. It takes no spec path and no `--spec`: the directory is named with `--base-dir` |
 | `--ignore <names>` | Comma-separated directory names to skip during `--workspace` discovery. Refused without `--workspace` |
 | `--spec <path>` | Explicit spec file, for every command that reads one. It is how `link`, `show`, `impact`, `approve` and `gate` are pointed at a spec, since their positional arguments are ids and paths of code; for the commands that take the spec path positionally it is an equivalent spelling, and giving both a positional and a *different* `--spec` is an error rather than one silently winning |
@@ -116,6 +116,8 @@ What is refused:
 | `rqml link --update` with `--notes`, `--confidence`, `--tags`, `--status` or `--by`, or with a `--type` other than `implements` and `verifiedBy` | a repoint moves the address of a link and leaves the rest of it |
 | `rqml link` with a `--type` that is no trace type, or a `--confidence` that is no number from 0 to 1 written as a decimal | `rqml link REQ-PAY-001 src/a.ts --confidence 0x1` |
 | A word after `--version` | `rqml --version --json` |
+| A `--status` that is none of `draft`, `review`, `approved` and `deprecated`, for `approve` and for `link` | `rqml approve REQ-PAY-001 --status aproved` |
+| A `--base-dir` that names no directory that can be read | `rqml check --base-dir packages/cor`, where the directory is `packages/core` |
 
 `--strictness` is taken by `validate` and `status` and has no effect there: it is
 accepted so that one set of arguments can be passed to `validate`, `status` and
@@ -123,8 +125,52 @@ accepted so that one set of arguments can be passed to `validate`, `status` and
 
 What is judged here is what the words of the invocation show by themselves. A
 value that only the spec can judge is judged by the command, after it has read
-the spec: a status that the element does not take, or an id that the spec does
-not hold, ends in exit `1` and writes nothing.
+the spec. For `approve` and `link`, a status of the four that the element does
+not take, or an id that the spec does not hold, ends in exit `1` and writes
+nothing. For `show` and `impact`, an id that the spec does not hold ends in
+exit `64`.
+
+One thing is judged by a look at the disk, after the words and before the
+command does anything else: **the directory that `--base-dir` names**. It is
+refused where the name names nothing, where it names a file or anything else
+that is no directory, where it is a symbolic link that leads nowhere, where the
+directory cannot be listed or cannot be entered, and where it cannot be reached
+because a directory on the way to it cannot be entered. The refusal names the
+directory as it was typed. For `rqml check --base-dir packages/cor`, where the
+directory is `packages/core`, its first line is
+`rqml: check is given --base-dir "packages/cor", and no directory of that name is there`,
+and the usage of `check` follows it.
+
+The name is read as the operating system reads it, part by part. So
+`nothere/..` names nothing where `nothere` is not there, although `..` after it
+would lead back. One kind of name is read in two ways: where `..` follows a
+symbolic link, the operating system goes to the parent directory of what the
+link leads to, and the text of the name goes to the directory the link lies in.
+Where the two do not lead to one directory the name is refused, since a run
+could start from either; where they do, it is taken. On Windows the system
+itself takes `..` out of a name by its text before it looks, so there
+`nothere\..` is the directory before it and no name is read in two ways.
+
+A symbolic link to a directory is a directory. A directory that is there and
+holds no spec is not refused: the search for the spec goes on in its parent
+directories, as it always has. Only a directory that is named is judged;
+without `--base-dir` a command starts from the directory it is run in.
+
+Where no spec is found, the refusal has the same form, the command first and
+its usage after: a spec path that names no file, names a directory, is a
+symbolic link that leads nowhere or cannot be reached; a plain path and
+`--spec` that name different files; no `.rqml` document found in the base
+directory or its parent directories; and several `.rqml` documents in one
+directory with no `requirements.rqml`.
+
+Before `@rqml/cli` 0.15.0 a base directory was not looked at. A name that named
+nothing was taken for a file that is about to be made, and the search started
+from the directory it would lie in. So `rqml check --base-dir packages/cor`
+passed on the spec of a parent directory, the spec in `packages/core` was never
+read, and `rqml approve` and `rqml link` wrote into the spec that was found.
+Only a `--workspace` run refused such a name. A status that is none of the four
+ended in exit `1`, and the refusals where no spec is found were one line without
+the command and its usage.
 
 Before `@rqml/cli` 0.14.0 very little of this was refused: only `migrate` and
 the refresh of a link, which read their arguments themselves, refused an option
@@ -463,7 +509,7 @@ Stable and documented, so scripts can branch on them:
 | `0` | success |
 | `1` | validation failure (not well-formed, schema-invalid, or integrity error), and a write that is refused for what the spec holds (`approve`, `link`) |
 | `2` | check-gate failure (blocking drift or coverage) |
-| `64` | usage error: an argument the command cannot place (see [How arguments are read](#how-arguments-are-read)), a value that the words alone show to be wrong (an unknown level of `--strictness`, an unknown link type or kind of snippet), or a spec that is not found |
+| `64` | usage error: an argument the command cannot place (see [How arguments are read](#how-arguments-are-read)), a value that the words alone show to be wrong (an unknown level of `--strictness`, an unknown link type, status or kind of snippet), a `--base-dir` that names no directory that can be read, a spec that is not found, or an id given to `show` or `impact` that the spec does not hold |
 
 ## Examples
 

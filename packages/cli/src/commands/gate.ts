@@ -2,8 +2,8 @@ import { approvalGate, parse } from "@rqml/core";
 import {
   type CommandArguments,
   EXIT,
+  argumentsFor,
   flagString,
-  parseArgs,
   readSpec,
   specArgs,
 } from "../runtime.js";
@@ -42,7 +42,7 @@ function list(value: string | undefined): string[] | undefined {
 }
 
 export async function runGate(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, GATE_ARGUMENTS);
+  const args = argumentsFor(rest, GATE_ARGUMENTS);
   const { path, xml } = readSpec(specArgs(args));
   const parsed = parse(xml);
   if (!parsed.ok) {

@@ -195,7 +195,12 @@ Line by line, assuming nothing:
   directories** — never its subdirectories. If your spec is not at the repository
   root, set `working-directory:` on the step (or pass `--base-dir <dir>`) to the
   directory that holds it. Getting this wrong is exit `64`,
-  `no .rqml document found` — a workflow bug, not a spec problem.
+  `no .rqml document found` — a workflow bug, not a spec problem. A `--base-dir`
+  that names a directory which is not there is exit `64` as well, with a line
+  that names the directory, since `@rqml/cli` 0.15.0. Before it, a misspelt
+  `--base-dir` was not refused: the check looked for the spec in the parent
+  directories of the name, and could pass on a spec you did not mean — so pin
+  0.15.0 or later if a step names a directory.
 
 **Check that it ran.** Open your repository on github.com and click the
 **Actions** tab at the top. Within a few seconds a run named **RQML** appears with
@@ -874,7 +879,7 @@ lists every code link if you need to look one up.
 | `premature-implementation`, `strict` only | An `implements` edge points at a requirement that is not approved | Approve the requirement (`rqml approve <id>`) or stop implementing it |
 | `unimplemented-requirement`, `strict` only | A requirement with no `implements` edge. It blocks only when the requirement's `status="approved"` — but the printed rule is identical either way | Check the requirement's status (or the `unimplementedApprovedRequirements` array in `--json`) before deciding it is noise. Approved: implement and link it, or move it back to `draft`. Not approved: nothing to do |
 | `✗ ambiguous spec directory`, exit `2` | Workspace mode found a directory with several `*.rqml` files and no `requirements.rqml` | Rename one to `requirements.rqml`, or `--ignore` that directory by base name |
-| exit `64` | You invoked the command wrong | A workflow bug, not a spec problem. The error stream says what is wrong; for an argument the command cannot place it names the argument and shows the usage of the command. Since `@rqml/cli` 0.14.0 this covers every argument the command cannot place: an unknown flag name (`--strictnes strict`), a flag given twice, a flag without its value or with an empty one (`--base-dir "$UNSET"`), a path too many. Before it, an **unknown flag name was silently ignored** — `--strictnes strict` ran at the declared level, or `standard`, and could exit 0 — so pin 0.14.0 or later |
+| exit `64` | You invoked the command wrong | A workflow bug, not a spec problem. The error stream says what is wrong; for an argument the command cannot place it names the argument and shows the usage of the command. Since `@rqml/cli` 0.14.0 this covers every argument the command cannot place: an unknown flag name (`--strictnes strict`), a flag given twice, a flag without its value or with an empty one (`--base-dir "$UNSET"`), a path too many. Before it, an **unknown flag name was silently ignored** — `--strictnes strict` ran at the declared level, or `standard`, and could exit 0 — so pin 0.14.0 or later. Since 0.15.0 it also covers a `--base-dir` that names no directory that can be read (`--base-dir packages/cor`), which before ran on the spec of a parent directory |
 
 Two habits make this table rarely necessary. First, never hand-edit
 `.rqml/baseline.json`, and never delete it to make CI green — since 0.13.0 that
