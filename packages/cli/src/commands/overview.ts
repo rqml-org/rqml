@@ -8,8 +8,8 @@ import {
 import {
   type CommandArguments,
   EXIT,
+  argumentsFor,
   flagString,
-  parseArgs,
   readSpec,
 } from "../runtime.js";
 
@@ -40,7 +40,7 @@ function list(value: string | undefined): string[] | undefined {
 }
 
 export async function runOverview(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, OVERVIEW_ARGUMENTS);
+  const args = argumentsFor(rest, OVERVIEW_ARGUMENTS);
   const { path, xml } = readSpec(args);
   const parsed = parse(xml);
   if (!parsed.ok) {

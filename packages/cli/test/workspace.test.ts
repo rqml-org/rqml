@@ -130,9 +130,13 @@ describe("workspace fan-out (REQ-WORKSPACE-FANOUT)", () => {
     expect(b.code).toBe(EXIT.VALIDATION);
   });
 
-  it("errors on a nonexistent workspace root rather than passing as empty", async () => {
+  it("refuses a base directory that is not there rather than passing as a run over no spec", async () => {
+    // The refusal is that of every command (REQ-CLI-BASE-DIRECTORY, ADR-0035
+    // point 8): the run over every spec has none of its own any more.
     await expect(
       runCheck(["--workspace", "--base-dir", join(repo, "does-not-exist")]),
-    ).rejects.toThrow(/not a directory/);
+    ).rejects.toThrow(
+      /^check is given --base-dir ".*does-not-exist", and no directory of that name is there\nusage: rqml check /,
+    );
   });
 });

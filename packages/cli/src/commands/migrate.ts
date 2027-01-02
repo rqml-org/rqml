@@ -1,7 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { MIGRATE_TARGET, migrateDocument } from "@rqml/core";
 import { printDiagnostics } from "../report.js";
-import { type CommandArguments, EXIT, flagOn, parseArgs, readSpec } from "../runtime.js";
+import {
+  type CommandArguments,
+  EXIT,
+  argumentsFor,
+  flagOn,
+  readSpec,
+} from "../runtime.js";
 
 /**
  * What `rqml migrate` takes (ADR-0033, point 9). Anything else is refused by
@@ -32,7 +38,7 @@ export const MIGRATE_ARGUMENTS: CommandArguments = {
  * written when the migrated document validates against the target schema.
  */
 export async function runMigrate(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, MIGRATE_ARGUMENTS);
+  const args = argumentsFor(rest, MIGRATE_ARGUMENTS);
   const dryRun = flagOn(args, "dry-run");
 
   // The plain argument is the spec file, as the usage shows it

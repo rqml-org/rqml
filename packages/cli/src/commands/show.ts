@@ -2,7 +2,7 @@ import { extractArtifact, parse, sliceToMarkdown } from "@rqml/core";
 import {
   type CommandArguments,
   EXIT,
-  parseArgs,
+  argumentsFor,
   readSpec,
   specArgs,
 } from "../runtime.js";
@@ -22,7 +22,7 @@ export const SHOW_ARGUMENTS: CommandArguments = {
  * spec instead of the whole document.
  */
 export async function runShow(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, SHOW_ARGUMENTS);
+  const args = argumentsFor(rest, SHOW_ARGUMENTS);
   const id = args.positionals[0] as string;
   const { path, xml } = readSpec(specArgs(args));
   const parsed = parse(xml);

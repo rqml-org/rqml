@@ -1,6 +1,5 @@
-import { existsSync, statSync } from "node:fs";
 import { discoverSpecs } from "@rqml/core";
-import { type Args, EXIT, UsageError, flagString } from "./runtime.js";
+import { type Args, EXIT, flagString } from "./runtime.js";
 
 /**
  * Workspace fan-out: run a single-spec command across every unit spec a
@@ -56,12 +55,10 @@ export async function runWorkspace(
   runOne: SpecRunner,
   options: WorkspaceOptions = {},
 ): Promise<number> {
+  // A base directory that is named and is no directory is refused before any
+  // command gets here, in the form of the other refusals (ADR-0035, points 1
+  // and 8). Nothing of that name holds a spec, and a run over no spec passes.
   const root = args.baseDir;
-  // A typo'd or missing root would otherwise discover zero specs and pass as a
-  // false "green"; fail loudly instead (UsageError → exit 64).
-  if (!existsSync(root) || !statSync(root).isDirectory()) {
-    throw new UsageError(`workspace root is not a directory: ${root}`);
-  }
   const ignore = ignorePredicate(args);
   const { specs, ambiguous } = discoverSpecs(root, ignore ? { ignore } : {});
 

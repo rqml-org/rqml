@@ -35,7 +35,8 @@ rqml <command> [spec.rqml] [options]
   --workspace, --all         Run validate/status/check across every spec in the repo (one exit code)
   --ignore <names>           Comma-separated directory names to skip during --workspace discovery
   --base-dir <dir>           Where spec discovery starts / the --workspace root, and where a
-                             spec path and a path given to link are read from
+                             spec path and a path given to link are read from. A name that
+                             is no directory that can be read is refused (exit 64)
   --status/--type/--warning  Filter matrix rows; --status also sets approve's target
   --section/--id             Scope overview to sections or element ids (comma-separated)
   --changed <paths>          Scope gate to changed paths (or pass them as positionals)

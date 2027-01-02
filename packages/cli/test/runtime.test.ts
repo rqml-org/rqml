@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,14 +13,30 @@ import {
   type CommandArguments,
   EXIT,
   UsageError,
+  argumentsFor,
+  baseDirectoryJudged,
   flagOn,
   flagString,
   parseArgs,
   refusal,
   resolveSpecPath,
   specArgs,
+  statusNamed,
   workspaceTogether,
 } from "../src/runtime.js";
+
+/** Not every machine lets a process make a symbolic link. */
+const CAN_LINK = ((): boolean => {
+  const at = mkdtempSync(join(tmpdir(), "rqml-cli-link-"));
+  try {
+    symlinkSync("nowhere", join(at, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(at, { recursive: true, force: true });
+  }
+})();
 
 /** A command of the tests: what a reporting command with two arguments takes. */
 const TAKES: CommandArguments = {
@@ -371,6 +394,7 @@ describe("resolveSpecPath", () => {
     strictness: "standard" as const,
     baseDir,
     flags: new Map<string, string | boolean>(),
+    takes: TAKES,
   });
 
   beforeEach(() => {
@@ -397,11 +421,64 @@ describe("resolveSpecPath", () => {
   it("rejects an explicit directory path with a clear message (not EISDIR)", () => {
     mkdirSync(join(dir, ".rqml"));
     expect(() => resolveSpecPath(args(dir, [".rqml"]))).toThrow(UsageError);
+    expect(() => resolveSpecPath(args(dir, [".rqml"]))).toThrow(
+      `${TAKES.command} is given the spec path ".rqml", which is a directory and no .rqml file\n${TAKES.usage}`,
+    );
   });
 
   it("errors when no .rqml file exists", () => {
+    mkdirSync(join(dir, ".git")); // the search ends here
     mkdirSync(join(dir, ".rqml")); // a dir, but no actual spec file
     expect(() => resolveSpecPath(args(dir))).toThrow(UsageError);
+    // The words that the guide for build services quotes stay in the text.
+    expect(() => resolveSpecPath(args(dir))).toThrow(
+      `${TAKES.command} finds no spec: no .rqml document found in ${dir} or its parent directories\n${TAKES.usage}`,
+    );
+  });
+
+  it("refuses a spec path that names no file, in the form of the other refusals (ADR-0035, point 11)", () => {
+    expect(() => resolveSpecPath(args(dir, ["nope.rqml"]))).toThrow(
+      `${TAKES.command} is given the spec path "nope.rqml", and no file of that name is there\n${TAKES.usage}`,
+    );
+  });
+
+  it.skipIf(!CAN_LINK)(
+    "says of a spec path that is a symbolic link that leads nowhere that it is one (ADR-0036, point 4)",
+    () => {
+      symlinkSync("nowhere.rqml", join(dir, "gone.rqml"));
+      expect(() => resolveSpecPath(args(dir, ["gone.rqml"]))).toThrow(
+        `${TAKES.command} is given the spec path "gone.rqml", a link that leads nowhere\n${TAKES.usage}`,
+      );
+    },
+  );
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "says of a spec path in a directory that cannot be entered that it cannot be reached (ADR-0036, point 4)",
+    () => {
+      mkdirSync(join(dir, "shut"));
+      writeFileSync(join(dir, "shut", "requirements.rqml"), "<rqml/>");
+      chmodSync(join(dir, "shut"), 0o000);
+      try {
+        expect(() => resolveSpecPath(args(dir, ["shut/requirements.rqml"]))).toThrow(
+          `${TAKES.command} is given the spec path "shut/requirements.rqml", which cannot be reached\n${TAKES.usage}`,
+        );
+      } finally {
+        chmodSync(join(dir, "shut"), 0o755);
+      }
+    },
+  );
+
+  it("refuses a plain path and --spec that name different files, and takes two names that read the same", () => {
+    writeFileSync(join(dir, "a.rqml"), "<rqml/>");
+    writeFileSync(join(dir, "b.rqml"), "<rqml/>");
+    const both = (spec: string) => ({
+      ...args(dir, ["a.rqml"]),
+      flags: new Map<string, string | boolean>([["spec", spec]]),
+    });
+    expect(() => resolveSpecPath(both("b.rqml"))).toThrow(
+      `${TAKES.command} is given two spec paths, "a.rqml" and --spec "b.rqml"\n${TAKES.usage}`,
+    );
+    expect(resolveSpecPath(both("./a.rqml"))).toBe(join(dir, "a.rqml"));
   });
 
   it("walks up to the governing spec in a parent directory (nearest-wins)", () => {
@@ -417,5 +494,283 @@ describe("resolveSpecPath", () => {
     writeFileSync(join(dir, "a.rqml"), "<rqml/>");
     writeFileSync(join(dir, "b.rqml"), "<rqml/>");
     expect(() => resolveSpecPath(args(dir))).toThrow(UsageError);
+    expect(() => resolveSpecPath(args(dir))).toThrow(
+      `${TAKES.command} finds no spec: several .rqml documents in ${dir} and no requirements.rqml (a.rqml, b.rqml); rename one to requirements.rqml or name one\n${TAKES.usage}`,
+    );
+  });
+});
+
+describe("the base directory of a run (REQ-CLI-BASE-DIRECTORY, ADR-0035, ADR-0036)", () => {
+  /** A command of these tests: it takes a base directory and one option more. */
+  const BASED: CommandArguments = {
+    command: "based",
+    usage: "usage: rqml based [--json] [--base-dir <dir>]",
+    values: ["base-dir"],
+    switches: ["json"],
+  };
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "rqml-cli-base-"));
+    mkdirSync(join(dir, "sub"));
+    writeFileSync(join(dir, "afile.txt"), "x\n");
+    if (CAN_LINK) {
+      symlinkSync("sub", join(dir, "to-sub"));
+      symlinkSync("nowhere", join(dir, "to-nowhere"));
+    }
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const refused = (name: string, what: string): string =>
+    `${BASED.command} is given --base-dir "${name}", ${what}\n${BASED.usage}`;
+
+  it("takes a directory that is there", () => {
+    expect(argumentsFor(["--base-dir", join(dir, "sub")], BASED).baseDir).toBe(
+      join(dir, "sub"),
+    );
+  });
+
+  it.skipIf(!CAN_LINK)("takes a symbolic link to a directory", () => {
+    expect(argumentsFor(["--base-dir", join(dir, "to-sub")], BASED).baseDir).toBe(
+      join(dir, "to-sub"),
+    );
+  });
+
+  it("refuses a name that names nothing, with the name as it was typed", () => {
+    const name = join(dir, "nothere");
+    expect(() => argumentsFor(["--base-dir", name], BASED)).toThrow(UsageError);
+    expect(() => argumentsFor(["--base-dir", name], BASED)).toThrow(
+      refused(name, "and no directory of that name is there"),
+    );
+    const further = join(dir, "nothere", "deeper", "still");
+    expect(() => argumentsFor([`--base-dir=${further}`], BASED)).toThrow(
+      refused(further, "and no directory of that name is there"),
+    );
+  });
+
+  it("refuses a file, and a name that goes through a file", () => {
+    const file = join(dir, "afile.txt");
+    expect(() => argumentsFor(["--base-dir", file], BASED)).toThrow(
+      refused(file, "which is not a directory"),
+    );
+    const through = join(file, "sub");
+    expect(() => argumentsFor(["--base-dir", through], BASED)).toThrow(
+      refused(through, "and no directory of that name is there"),
+    );
+  });
+
+  it.skipIf(!CAN_LINK)("refuses a symbolic link that leads nowhere", () => {
+    const link = join(dir, "to-nowhere");
+    expect(() => argumentsFor(["--base-dir", link], BASED)).toThrow(
+      refused(link, "a link that leads nowhere"),
+    );
+  });
+
+  // Windows takes ".." out of a name by its text before it looks.
+  it.skipIf(process.platform === "win32")(
+    'judges the name as it was typed: ".." after a name that names nothing makes no directory of it (ADR-0036, point 1)',
+    () => {
+      // The reader makes the directory of the project of each of these.
+      for (const name of [
+        `${dir}/nothere/..`,
+        `${dir}/afile.txt/..`,
+        `${dir}/nothere/../sub`,
+      ]) {
+        expect(() => argumentsFor(["--base-dir", name], BASED), name).toThrow(
+          refused(name, "and no directory of that name is there"),
+        );
+      }
+      // ".." that leads where the text of the name says is taken.
+      expect(argumentsFor(["--base-dir", `${dir}/sub/..`], BASED).baseDir).toBe(dir);
+      expect(argumentsFor(["--base-dir", `${dir}/sub/../sub`], BASED).baseDir).toBe(
+        join(dir, "sub"),
+      );
+    },
+  );
+
+  it.skipIf(!CAN_LINK || process.platform === "win32")(
+    'refuses a name in which ".." follows a symbolic link that leads elsewhere (ADR-0036, point 2)',
+    () => {
+      mkdirSync(join(dir, "far", "inner"), { recursive: true });
+      symlinkSync(join("far", "inner"), join(dir, "to-far"));
+      const two =
+        'in which ".." after a symbolic link leads elsewhere than the text of the name says';
+      // By the link the first leads to `far` and by its text to the project;
+      // the second is `far/inner` by the link and names nothing by its text.
+      for (const name of [`${dir}/to-far/..`, `${dir}/to-far/../inner`]) {
+        expect(() => argumentsFor(["--base-dir", name], BASED), name).toThrow(
+          refused(name, two),
+        );
+      }
+      // The link itself is a directory, and so is a name through a link to a
+      // directory beside it: by the link and by the text it is one directory.
+      expect(argumentsFor(["--base-dir", `${dir}/to-far`], BASED).baseDir).toBe(
+        join(dir, "to-far"),
+      );
+      expect(argumentsFor(["--base-dir", `${dir}/to-sub/..`], BASED).baseDir).toBe(dir);
+      expect(() => argumentsFor(["--base-dir", `${dir}/to-nowhere/..`], BASED)).toThrow(
+        refused(`${dir}/to-nowhere/..`, "and no directory of that name is there"),
+      );
+    },
+  );
+
+  // A process that may read every directory cannot make one it may not read.
+  const canMakeUnreadable = process.platform !== "win32" && process.getuid?.() !== 0;
+  it.skipIf(!canMakeUnreadable)(
+    "refuses a directory that cannot be read, and one that cannot be reached",
+    () => {
+      const closed = join(dir, "closed");
+      mkdirSync(join(closed, "inner"), { recursive: true });
+      chmodSync(closed, 0o000);
+      try {
+        expect(() => argumentsFor(["--base-dir", closed], BASED)).toThrow(
+          refused(closed, "a directory that cannot be read"),
+        );
+        const inner = join(closed, "inner");
+        expect(() => argumentsFor(["--base-dir", inner], BASED)).toThrow(
+          refused(inner, "which cannot be reached"),
+        );
+      } finally {
+        chmodSync(closed, 0o755);
+      }
+    },
+  );
+
+  it.skipIf(!canMakeUnreadable)(
+    "asks for both rights: to list the directory and to enter it",
+    () => {
+      const half = join(dir, "half");
+      mkdirSync(half);
+      try {
+        // Listed and not entered, entered and not listed, and neither: the
+        // search for a spec needs both, and passes over a directory it
+        // cannot list.
+        for (const mode of [0o400, 0o100, 0o300, 0o200]) {
+          chmodSync(half, mode);
+          expect(
+            () => argumentsFor(["--base-dir", half], BASED),
+            mode.toString(8),
+          ).toThrow(refused(half, "a directory that cannot be read"));
+        }
+        // A directory that can be read and not written is one to read from.
+        chmodSync(half, 0o500);
+        expect(argumentsFor(["--base-dir", half], BASED).baseDir).toBe(half);
+      } finally {
+        chmodSync(half, 0o755);
+      }
+    },
+  );
+
+  it("tells a file and a dead link apart from a name that names nothing, also where a slash is typed after the name", () => {
+    expect(() => argumentsFor(["--base-dir", `${dir}/afile.txt/`], BASED)).toThrow(
+      refused(`${dir}/afile.txt/`, "which is not a directory"),
+    );
+    expect(() => argumentsFor(["--base-dir", `${dir}/nothere/`], BASED)).toThrow(
+      refused(`${dir}/nothere/`, "and no directory of that name is there"),
+    );
+    if (CAN_LINK) {
+      for (const name of [`${dir}/to-nowhere/`, `${dir}/to-nowhere/.`]) {
+        expect(() => argumentsFor(["--base-dir", name], BASED), name).toThrow(
+          refused(name, "a link that leads nowhere"),
+        );
+      }
+    }
+    // A directory typed with a slash after it is the directory.
+    expect(argumentsFor(["--base-dir", `${dir}/sub/`], BASED).baseDir).toBe(
+      join(dir, "sub"),
+    );
+  });
+
+  it("refuses a name whose path by the text is not the directory that was found", () => {
+    // The name is a directory that is there. The path the run would start
+    // from is made by hand here, to be another one, and one that is not there.
+    const args = parseArgs(["--base-dir", join(dir, "sub")], BASED);
+    mkdirSync(join(dir, "other"));
+    for (const byText of [
+      join(dir, "other"),
+      join(dir, "nothere"),
+      join(dir, "afile.txt", "x"),
+    ]) {
+      expect(() => baseDirectoryJudged({ ...args, baseDir: byText }), byText).toThrow(
+        refused(
+          join(dir, "sub"),
+          'in which ".." after a symbolic link leads elsewhere than the text of the name says',
+        ),
+      );
+    }
+  });
+
+  it.skipIf(!canMakeUnreadable)(
+    "says which error it is where the operating system does not take the full path of a name it found",
+    () => {
+      const closed = join(dir, "closed");
+      mkdirSync(join(closed, "inner"), { recursive: true });
+      chmodSync(closed, 0o000);
+      try {
+        const args = parseArgs(["--base-dir", join(dir, "sub")], BASED);
+        expect(() =>
+          baseDirectoryJudged({ ...args, baseDir: join(closed, "inner") }),
+        ).toThrow(
+          refused(
+            join(dir, "sub"),
+            "whose full path the operating system does not take (EACCES)",
+          ),
+        );
+      } finally {
+        chmodSync(closed, 0o755);
+      }
+    },
+  );
+
+  it("judges only a directory that is named: the working directory is not asked about", () => {
+    const args = parseArgs([], BASED);
+    expect(baseDirectoryJudged({ ...args, baseDir: join(dir, "nothere") })).toMatchObject(
+      { baseDir: join(dir, "nothere") },
+    );
+  });
+
+  it("refuses for the words alone first: a wrong option beside a wrong directory is refused for the option", () => {
+    expect(() =>
+      argumentsFor(["--nope", "--base-dir", join(dir, "nothere")], BASED),
+    ).toThrow(`${BASED.command} does not take the option --nope`);
+  });
+
+  it("the reader itself reads no file: it places a directory that is not there (ADR-0033, point 1)", () => {
+    expect(parseArgs(["--base-dir", join(dir, "nothere")], BASED).baseDir).toBe(
+      join(dir, "nothere"),
+    );
+  });
+
+  it("the placed arguments carry the declaration of their command (ADR-0035, point 12)", () => {
+    expect(parseArgs([], BASED).takes).toBe(BASED);
+  });
+});
+
+describe("a status that is none (ADR-0035, point 14)", () => {
+  const STATUS_TAKES: CommandArguments = {
+    command: "approve",
+    usage: "usage: rqml approve <id> [--status <status>]",
+    values: ["status", "base-dir"],
+    plain: ["<id>"],
+    together: statusNamed,
+  };
+
+  it("takes each of the four, and no status at all", () => {
+    for (const status of ["draft", "review", "approved", "deprecated"]) {
+      expect(
+        flagString(parseArgs(["REQ-1", "--status", status], STATUS_TAKES), "status"),
+      ).toBe(status);
+    }
+    expect(parseArgs(["REQ-1"], STATUS_TAKES).flags.has("status")).toBe(false);
+  });
+
+  it("refuses any other from the words alone, with the four listed", () => {
+    for (const status of ["bogus", "Approved", "implemented", "approved "]) {
+      expect(() => parseArgs(["REQ-1", `--status=${status}`], STATUS_TAKES)).toThrow(
+        `approve is given --status "${status}", which is no status (draft|review|approved|deprecated)\n${STATUS_TAKES.usage}`,
+      );
+    }
   });
 });

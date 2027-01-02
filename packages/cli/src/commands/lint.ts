@@ -5,7 +5,7 @@ import {
   type CommandArguments,
   EXIT,
   adrDirFor,
-  parseArgs,
+  argumentsFor,
   resolveSpecPath,
 } from "../runtime.js";
 
@@ -34,7 +34,7 @@ const LINT_STRICTNESS: Record<string, LintStrictness> = {
  * --strictness strict` is a usable document-quality gate for CI.
  */
 export async function runLint(rest: string[]): Promise<number> {
-  const args = parseArgs(rest, LINT_ARGUMENTS);
+  const args = argumentsFor(rest, LINT_ARGUMENTS);
   const path = resolveSpecPath(args);
   const parsed = parse(readFileSync(path, "utf8"));
   if (!parsed.ok) {
